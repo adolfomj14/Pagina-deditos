@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Admin · Deditos Cali</title>
+  <link rel="icon" href="assets/logo.jpg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root { --orange:#F37A1F; --orange-d:#D9600A; --brown:#7A3E12; --brown-d:#4A230A; --cream:#FFF6EC; --text:#2B211B; --muted:#7B6A5E; --radius:16px; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:'Poppins',system-ui,sans-serif; background:var(--cream); color:var(--text); }
+    h1,h2,h3 { font-family:'Fredoka',system-ui,sans-serif; margin:0; }
+    button { font-family:inherit; cursor:pointer; }
+    .hidden { display:none !important; }
+
+    .topbar { position:sticky; top:0; z-index:100; display:flex; align-items:center; justify-content:space-between; gap:.8rem; padding:.7rem clamp(1rem,4vw,2.5rem); background:#fff; border-bottom:1px solid #eadbcb; }
+    .brand { display:flex; align-items:center; gap:.6rem; font-family:'Fredoka',sans-serif; font-size:1.25rem; color:var(--brown-d); text-decoration:none; }
+    .brand img { width:38px; height:38px; border-radius:50%; border:2px solid var(--orange); }
+    .brand span b { color:var(--orange-d); }
+    .top-actions { display:flex; align-items:center; gap:.5rem; flex-wrap:wrap; }
+    .live-pill { display:inline-flex; align-items:center; gap:.4rem; font-size:.78rem; font-weight:600; background:#ecfdf3; color:#166534; padding:.35rem .7rem; border-radius:999px; }
+    .live-pill i { width:8px; height:8px; border-radius:50%; background:#22c55e; display:block; }
+
+    .btn { border:0; border-radius:999px; padding:.55rem 1rem; font-weight:600; font-size:.85rem; text-decoration:none; display:inline-flex; align-items:center; gap:.35rem; }
+    .btn-primary { background:var(--orange); color:#fff; }
+    .btn-primary:hover { background:var(--orange-d); }
+    .btn-ghost { background:var(--cream); color:var(--brown); border:1px solid #eadbcb; }
+
+    .wrap { max-width:1200px; margin:0 auto; padding:1.5rem clamp(1rem,4vw,2rem) 3rem; }
+    .login-box { max-width:400px; margin:4rem auto; background:#fff; padding:2rem; border-radius:22px; box-shadow:0 14px 35px rgba(74,35,10,.12); }
+    .login-box h1 { font-size:1.7rem; color:var(--brown-d); margin-bottom:.3rem; }
+    .login-box p { color:var(--muted); font-size:.9rem; margin:0 0 1.3rem; }
+    .field { display:flex; flex-direction:column; gap:.3rem; margin-bottom:.9rem; font-size:.85rem; font-weight:500; color:var(--brown); }
+    .field input { width:100%; border:2px solid #ecd9c5; border-radius:12px; padding:.75rem .9rem; font-size:.95rem; font-family:inherit; }
+    .field input:focus { outline:none; border-color:var(--orange); }
+    .err { color:#b91c1c; font-size:.84rem; margin:.5rem 0 0; }
+    .warn-box { background:#fff3e0; border:2px dashed var(--orange); border-radius:var(--radius); padding:1.2rem; color:var(--brown-d); margin-bottom:1.5rem; }
+
+    .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:.9rem; margin-bottom:1.3rem; }
+    .kpi { background:#fff; border-radius:var(--radius); padding:1rem 1.2rem; box-shadow:0 6px 20px rgba(74,35,10,.07); }
+    .kpi small { color:var(--muted); font-size:.8rem; display:block; }
+    .kpi b { font-family:'Fredoka',sans-serif; font-size:1.9rem; color:var(--brown-d); }
+    .kpi.accent b { color:var(--orange-d); }
+
+    .filters { display:flex; gap:.45rem; flex-wrap:wrap; margin-bottom:1.2rem; }
+    .chip { border:1px solid #eadbcb; background:#fff; color:var(--brown); padding:.45rem .9rem; border-radius:999px; font-weight:600; font-size:.82rem; }
+    .chip.active { background:var(--orange); color:#fff; border-color:var(--orange); }
+
+    .orders { display:grid; grid-template-columns:repeat(auto-fill,minmax(330px,1fr)); gap:1rem; }
+    .ocard { background:#fff; border-radius:var(--radius); padding:1.15rem; box-shadow:0 8px 24px rgba(74,35,10,.08); display:flex; flex-direction:column; gap:.75rem; border-top:5px solid #ddd; }
+    .ocard.st-nuevo { border-top-color:#ef4444; }
+    .ocard.st-preparando { border-top-color:#f59e0b; }
+    .ocard.st-camino { border-top-color:#3b82f6; }
+    .ocard.st-entregado { border-top-color:#22c55e; opacity:.85; }
+    .ocard.st-cancelado { border-top-color:#9ca3af; opacity:.65; }
+
+    .ohead { display:flex; justify-content:space-between; align-items:center; gap:.5rem; }
+    .ocode { font-family:'Fredoka',sans-serif; font-size:1.15rem; color:var(--brown-d); }
+    .otime { font-size:.78rem; color:var(--muted); }
+    .badge { font-size:.72rem; font-weight:700; text-transform:uppercase; padding:.25rem .6rem; border-radius:999px; }
+    .b-nuevo { background:#fee2e2; color:#b91c1c; }
+    .b-preparando { background:#fef3c7; color:#b45309; }
+    .b-camino { background:#dbeafe; color:#1d4ed8; }
+    .b-entregado { background:#dcfce7; color:#15803d; }
+    .b-cancelado { background:#f3f4f6; color:#4b5563; }
+
+    .oitems { background:var(--cream); border-radius:12px; padding:.75rem; font-size:.86rem; display:flex; flex-direction:column; gap:.4rem; }
+    .oitem b { color:var(--brown-d); }
+    .oitem small { display:block; color:var(--muted); }
+    .ometa { font-size:.84rem; display:flex; flex-direction:column; gap:.3rem; color:var(--text); }
+    .ometa a { color:var(--orange-d); font-weight:600; text-decoration:none; }
+    .onotes { background:#fff8eb; border-left:3px solid var(--orange); padding:.45rem .65rem; font-size:.82rem; border-radius:6px; }
+    .ototal { display:flex; justify-content:space-between; align-items:center; border-top:1px dashed #eadbcb; padding-top:.6rem; font-weight:700; }
+    .ototal strong { font-family:'Fredoka',sans-serif; font-size:1.35rem; color:var(--orange-d); }
+    .oactions { display:flex; flex-wrap:wrap; gap:.4rem; }
+    .oactions button { flex:1; min-width:95px; padding:.5rem .6rem; border-radius:10px; border:1px solid #eadbcb; background:#fff; font-weight:600; font-size:.78rem; color:var(--brown); }
+    .oactions button:hover { background:var(--cream); }
+    .oactions button.go { background:var(--orange); color:#fff; border-color:var(--orange); }
+    .empty { text-align:center; padding:3rem 1rem; color:var(--muted); grid-column:1 / -1; }
+
+    .atabs { display:flex; gap:.5rem; margin-bottom:1.2rem; }
+    .atab { border:2px solid #eadbcb; background:#fff; color:var(--brown); padding:.55rem 1.1rem; border-radius:999px; font-weight:700; font-size:.88rem; }
+    .atab.active { background:var(--brown-d); color:#fff; border-color:var(--brown-d); }
+    .dedos-box { background:#fff8eb; border:1px solid #f5d8b8; border-radius:10px; padding:.55rem .75rem; font-size:.8rem; color:var(--brown-d); }
+    .dedos-box b { color:var(--orange-d); }
+    .inv-group { margin-bottom:1.8rem; }
+    .inv-group h2 { font-size:1.35rem; color:var(--brown-d); margin:0 0 .8rem; }
+    .inv-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(250px,1fr)); gap:.85rem; }
+    .inv-card { background:#fff; border-radius:var(--radius); padding:1rem; box-shadow:0 6px 18px rgba(74,35,10,.07); display:flex; flex-direction:column; gap:.6rem; border-left:5px solid #22c55e; }
+    .inv-card.low { border-left-color:#ef4444; background:#fffafa; }
+    .inv-top { display:flex; justify-content:space-between; align-items:center; gap:.5rem; }
+    .inv-top b { font-family:'Fredoka',sans-serif; font-size:1.1rem; color:var(--brown-d); }
+    .inv-stock { font-family:'Fredoka',sans-serif; font-size:1.5rem; color:var(--orange-d); }
+    .inv-card.low .inv-stock { color:#dc2626; }
+    .inv-btns { display:flex; gap:.35rem; align-items:center; flex-wrap:wrap; }
+    .inv-btns button { border:1px solid #eadbcb; background:var(--cream); color:var(--brown-d); border-radius:8px; padding:.35rem .55rem; font-weight:700; font-size:.78rem; }
+    .inv-btns button:hover { background:var(--orange); color:#fff; border-color:var(--orange); }
+    .inv-btns input { width:72px; border:1px solid #eadbcb; border-radius:8px; padding:.32rem .45rem; font-size:.85rem; text-align:center; font-family:inherit; }
+    .inv-add { background:#fff; border-radius:var(--radius); padding:1rem; box-shadow:0 6px 18px rgba(74,35,10,.07); margin-bottom:1.2rem; display:flex; flex-wrap:wrap; gap:.6rem; align-items:end; }
+    .inv-add label { display:flex; flex-direction:column; gap:.25rem; font-size:.78rem; font-weight:600; color:var(--brown); }
+    .inv-add select, .inv-add input { border:1px solid #eadbcb; border-radius:10px; padding:.45rem .65rem; font-family:inherit; font-size:.86rem; }
+    .toast { position:fixed; bottom:20px; left:50%; transform:translate(-50%,120%); background:var(--brown-d); color:#fff; padding:.65rem 1.1rem; border-radius:999px; font-size:.85rem; font-weight:600; z-index:999; transition:transform .25s; box-shadow:0 8px 20px rgba(0,0,0,.2); }
+    .toast.show { transform:translate(-50%,0); }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <a href="index.html" class="brand">
+      <img src="assets/logo.jpg" alt="Deditos Cali" />
+      <span>Deditos <b>Admin</b></span>
+    </a>
+    <div class="top-actions hidden" id="topActions">
+      <span class="live-pill"><i></i> En vivo</span>
+      <button class="btn btn-ghost" id="soundBtn">🔔 Sonido: ON</button>
+      <button class="btn btn-ghost" id="refreshBtn">↻ Actualizar</button>
+      <button class="btn btn-ghost" id="logoutBtn">Salir</button>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <div class="warn-box hidden" id="setupWarn">
+      <b>⚠️ Falta conectar Supabase:</b> abre <code>config.js</code> y pega tu <code>supabase.url</code> y <code>supabase.anonKey</code>. Revisa el <code>README.md</code> para ver los pasos.
+    </div>
+
+    <!-- Login -->
+    <section class="login-box hidden" id="loginView">
+      <h1>Panel de pedidos 🥢</h1>
+      <p>Inicia sesión con tu usuario de Supabase Auth.</p>
+      <form id="loginForm">
+        <label class="field"><span>Correo</span><input type="email" id="loginEmail" required placeholder="admin@deditoscali.com" /></label>
+        <label class="field"><span>Contraseña</span><input type="password" id="loginPass" required placeholder="••••••••" /></label>
+        <button class="btn btn-primary" style="width:100%;justify-content:center;padding:.8rem" type="submit">Entrar</button>
+        <p class="err" id="loginErr"></p>
+      </form>
+    </section>
+
+    <!-- Dashboard -->
+    <section class="hidden" id="dashView">
+      <div class="atabs">
+        <button class="atab active" id="tabOrders">📋 Pedidos</button>
+        <button class="atab" id="tabInventory">📦 Inventario</button>
+      </div>
+      <div id="ordersPane">
+        <div class="kpis" id="kpis"></div>
+        <div class="filters" id="filters"></div>
+        <div class="orders" id="ordersGrid"></div>
+      </div>
+      <div id="inventoryPane" class="hidden">
+        <div class="kpis" id="invKpis"></div>
+        <form class="inv-add" id="invAddForm">
+          <label>Tamaño<select id="newInvSize"><option value="tradicional">Tradicional</option><option value="mini">Mini</option></select></label>
+          <label>Sabor<input type="text" id="newInvName" placeholder="Ej: Queso" required /></label>
+          <label>Cantidad<input type="number" id="newInvQty" min="0" value="50" style="width:90px" required /></label>
+          <button type="submit" class="btn btn-primary">+ Agregar / Actualizar sabor</button>
+        </form>
+        <div id="inventoryBody"></div>
+      </div>
+    </section>
+  </main>
+
+  <div class="toast" id="toast"></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="config.js"></script>
+  <script src="admin.js"></script>
+</body>
+</html>

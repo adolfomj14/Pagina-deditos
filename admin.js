@@ -1,0 +1,402 @@
+/* =========================================================
+   Deditos Cali · Panel Admin en tiempo real (Supabase)
+   Pedidos + Inventario de deditos + Descuento por pedido
+   ========================================================= */
+(() => {
+  const C = window.DEDITOS_CONFIG;
+  const $ = s => document.querySelector(s);
+  const money = n => '$' + Math.round(n || 0).toLocaleString('es-CO');
+  const STATUSES = [
+    { id: 'todos', label: 'Todos' },
+    { id: 'nuevo', label: '🔴 Nuevos' },
+    { id: 'preparando', label: '🔥 Preparando' },
+    { id: 'camino', label: '🛵 En camino' },
+    { id: 'entregado', label: '✅ Entregados' },
+    { id: 'cancelado', label: '✖ Cancelados' }
+  ];
+
+  if (!C.supabase || !C.supabase.url || !C.supabase.anonKey) {
+    $('#setupWarn').classList.remove('hidden');
+    return;
+  }
+
+  const sb = window.supabase.createClient(C.supabase.url, C.supabase.anonKey);
+  let orders = [];
+  let inventory = [];
+  let filter = 'todos';
+  let activeTab = 'orders';
+  let soundOn = true;
+  let channel = null;
+
+  const flavorNameMap = {};
+  [...(C.classicFlavors || []), ...(C.premiumFlavors || [])].forEach(f => { flavorNameMap[f.id] = f.name; });
+
+  function playChime() {
+    if (!soundOn) return;
+    try {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      [587.33, 880].forEach((freq, i) => {
+        const osc = ctx.createOscillator(), g = ctx.createGain();
+        osc.frequency.value = freq; osc.type = 'sine';
+        g.gain.setValueAtTime(0.18, ctx.currentTime + i * 0.14);
+        g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + i * 0.14 + 0.35);
+        osc.connect(g); g.connect(ctx.destination);
+        osc.start(ctx.currentTime + i * 0.14); osc.stop(ctx.currentTime + i * 0.14 + 0.36);
+      });
+    } catch (e) { /* audio bloqueado hasta interacción */ }
+  }
+
+  // Calcula cuántos deditos por tamaño y sabor lleva un pedido
+  function calcOrderDeditos(order) {
+    const byKey = {}; // "tradicional:queso" -> unidades
+    let totalTrad = 0, totalMini = 0;
+
+    (order.items || []).forEach(it => {
+      if (it.type && it.type !== 'box') return;
+      const boxQty = it.boxQty || (() => {
+        const m = String(it.title || '').match(/x(\d+)/i);
+        return m ? +m[1] : 0;
+      })();
+      const size = it.size || (/mini/i.test(it.title || '') ? 'mini' : 'tradicional');
+      const totalUnits = boxQty * (it.count || 1);
+      if (!totalUnits) return;
+      if (size === 'mini') totalMini += totalUnits; else totalTrad += totalUnits;
+
+      const flavors = Array.isArray(it.flavors) && it.flavors.length ? it.flavors : [];
+      if (!flavors.length) return;
+      const base = Math.floor(totalUnits / flavors.length);
+      let rem = totalUnits % flavors.length;
+      flavors.forEach(fid => {
+        const add = base + (rem > 0 ? 1 : 0);
+        if (rem > 0) rem--;
+        const k = `${size}:${fid}`;
+        byKey[k] = (byKey[k] || 0) + add;
+      });
+    });
+
+    return { total: totalTrad + totalMini, totalTrad, totalMini, byKey };
+  }
+
+  async function checkAuth() {
+    const { data: { session } } = await sb.auth.getSession();
+    if (session) showDash(); else showLogin();
+  }
+
+  function showLogin() {
+    $('#loginView').classList.remove('hidden');
+    $('#dashView').classList.add('hidden');
+    $('#topActions').classList.add('hidden');
+    if (channel) { sb.removeChannel(channel); channel = null; }
+  }
+
+  async function showDash() {
+    $('#loginView').classList.add('hidden');
+    $('#dashView').classList.remove('hidden');
+    $('#topActions').classList.remove('hidden');
+    await Promise.all([loadOrders(), loadInventory()]);
+    subscribeRealtime();
+  }
+
+  async function loadOrders() {
+    const { data, error } = await sb.from('orders').select('*').order('created_at', { ascending: false }).limit(120);
+    if (error) { console.error(error); return; }
+    orders = data || [];
+    render();
+  }
+
+  async function loadInventory() {
+    const { data, error } = await sb.from('inventory').select('*').order('size', { ascending: false }).order('flavor_name');
+    if (error) { console.error(error); return; }
+    inventory = data || [];
+    renderInventory();
+  }
+
+  function subscribeRealtime() {
+    if (channel) return;
+    channel = sb.channel('admin-live')
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'orders' }, payload => {
+        orders.unshift(payload.new);
+        playChime();
+        render();
+      })
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'orders' }, payload => {
+        const idx = orders.findIndex(o => o.id === payload.new.id);
+        if (idx >= 0) orders[idx] = payload.new;
+        render();
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'inventory' }, () => {
+        loadInventory();
+      })
+      .subscribe();
+  }
+
+  async function deductInventoryForOrder(order) {
+    if (order.inventory_deducted) return;
+    const { byKey } = calcOrderDeditos(order);
+    const entries = Object.entries(byKey);
+    for (const [invId, qty] of entries) {
+      const row = inventory.find(x => x.id === invId);
+      if (!row) continue;
+      const next = Math.max(0, (row.stock_units || 0) - qty);
+      await sb.from('inventory').update({ stock_units: next, updated_at: new Date().toISOString() }).eq('id', invId);
+      row.stock_units = next;
+    }
+    await sb.from('orders').update({ inventory_deducted: true }).eq('id', order.id);
+    order.inventory_deducted = true;
+    renderInventory();
+    render();
+  }
+
+  async function setStatus(id, status) {
+    const order = orders.find(o => o.id === id);
+    const { error } = await sb.from('orders').update({ status }).eq('id', id);
+    if (error) { alert('No se pudo actualizar: ' + error.message); return; }
+    if (order && status === 'preparando' && !order.inventory_deducted) {
+      await deductInventoryForOrder(order);
+    }
+  }
+
+  let toastT;
+  function toast(msg) {
+    const t = $('#toast'); if (!t) return;
+    t.textContent = msg; t.classList.add('show');
+    clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2200);
+  }
+
+  function esc(s) {
+    return String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+
+  function printComanda(o) {
+    const dt = new Date(o.created_at).toLocaleString('es-CO', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+    const dInfo = calcOrderDeditos(o);
+    const dParts = Object.entries(dInfo.byKey).map(([k, qty]) => {
+      const [sz, fid] = k.split(':');
+      return `${qty} ${flavorNameMap[fid] || fid} (${sz === 'mini' ? 'Mini' : 'Trad.'})`;
+    });
+    const addrFull = [o.address, o.barrio].filter(Boolean).join(', ');
+    const itemsHtml = (o.items || []).map(i => `
+      <div class="it">
+        <div class="row"><b>${i.count} x ${esc(i.title)}</b><span>${money(i.total)}</span></div>
+        ${i.detail ? `<div class="sub">Sabores: ${esc(i.detail)}</div>` : ''}
+      </div>`).join('');
+
+    const html = `<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><title>Comanda #${esc(o.order_code)}</title>
+      <style>
+        @page { size: 58mm auto; margin: 2mm; }
+        body { font-family: 'Courier New', monospace; width: 54mm; margin: 0 auto; padding: 4px; color: #000; font-size: 12px; line-height: 1.3; }
+        h1 { font-size: 15px; text-align: center; margin: 0 0 2px; }
+        .c { text-align: center; font-size: 11px; margin-bottom: 6px; }
+        .hr { border-top: 1px dashed #000; margin: 6px 0; }
+        .row { display: flex; justify-content: space-between; gap: 6px; }
+        .it { margin-bottom: 5px; }
+        .sub { font-size: 11px; padding-left: 6px; }
+        .tot { font-size: 14px; font-weight: 700; }
+        .blk { margin: 4px 0; font-size: 11.5px; }
+      </style></head><body>
+      <h1>${esc(C.business.name || 'Deditos Cali')}</h1>
+      <div class="c">COMANDA #${esc(o.order_code)}<br>${esc(dt)}</div>
+      <div class="hr"></div>
+      <div class="blk"><b>PRODUCTOS:</b></div>
+      ${itemsHtml}
+      ${dInfo.total ? `<div class="blk"><b>Total dedos: ${dInfo.total}</b>${dParts.length ? `<br>${esc(dParts.join(' · '))}` : ''}</div>` : ''}
+      <div class="hr"></div>
+      <div class="row"><span>Subtotal:</span><span>${money(o.products_total)}</span></div>
+      <div class="row"><span>Domicilio${o.zone_name ? ` (${esc(o.zone_name)})` : ''}:</span><span>${money(o.delivery_fee)}</span></div>
+      <div class="row tot"><span>TOTAL:</span><span>${money(o.total)}</span></div>
+      <div class="hr"></div>
+      <div class="blk"><b>Entrega:</b> Domicilio</div>
+      <div class="blk"><b>Dir:</b> ${esc(addrFull)}${o.address_ref ? `<br><b>Ref:</b> ${esc(o.address_ref)}` : ''}</div>
+      <div class="blk"><b>Para:</b> ${esc(o.when_text)}</div>
+      <div class="blk"><b>Pago:</b> ${esc(o.payment_method)}</div>
+      <div class="blk"><b>Cliente:</b> ${esc(o.customer_name)} · ${esc(o.customer_phone)}</div>
+      ${o.notes ? `<div class="blk"><b>Notas:</b> ${esc(o.notes)}</div>` : ''}
+      <div class="hr"></div>
+      <div class="c">¡Gracias por tu pedido!</div>
+      <script>window.onload=()=>{window.print();setTimeout(()=>window.close(),400);};<\/script>
+    </body></html>`;
+
+    const w = window.open('', '_blank', 'width=340,height=600');
+    if (!w) { alert('Permite las ventanas emergentes para imprimir la comanda.'); return; }
+    w.document.open(); w.document.write(html); w.document.close();
+  }
+
+  async function updateStock(invId, newStock) {
+    const clean = Math.max(0, Math.round(newStock));
+    const { error } = await sb.from('inventory').update({ stock_units: clean, updated_at: new Date().toISOString() }).eq('id', invId);
+    if (error) { alert('No se pudo actualizar inventario: ' + error.message); return; }
+    const row = inventory.find(x => x.id === invId);
+    if (row) row.stock_units = clean;
+    renderInventory();
+    toast('✅ Inventario actualizado');
+  }
+
+  function render() {
+    const today = new Date().toDateString();
+    const todayOrders = orders.filter(o => new Date(o.created_at).toDateString() === today);
+    const todaySales = todayOrders.filter(o => o.status !== 'cancelado').reduce((s, o) => s + (o.total || 0), 0);
+    const pendingCount = orders.filter(o => o.status === 'nuevo').length;
+    const todayDeditos = todayOrders.filter(o => o.status !== 'cancelado').reduce((s, o) => s + calcOrderDeditos(o).total, 0);
+
+    $('#kpis').innerHTML = `
+      <div class="kpi accent"><small>Nuevos por atender</small><b>${pendingCount}</b></div>
+      <div class="kpi"><small>Pedidos hoy</small><b>${todayOrders.length}</b></div>
+      <div class="kpi"><small>Dedos vendidos hoy</small><b>${todayDeditos}</b></div>
+      <div class="kpi"><small>Ventas de hoy</small><b>${money(todaySales)}</b></div>`;
+
+    $('#filters').innerHTML = STATUSES.map(s => {
+      const cnt = s.id === 'todos' ? orders.length : orders.filter(o => o.status === s.id).length;
+      return `<button class="chip ${filter === s.id ? 'active' : ''}" data-f="${s.id}">${s.label} (${cnt})</button>`;
+    }).join('');
+    document.querySelectorAll('#filters .chip').forEach(b => b.onclick = () => { filter = b.dataset.f; render(); });
+
+    const list = filter === 'todos' ? orders : orders.filter(o => o.status === filter);
+    if (!list.length) {
+      $('#ordersGrid').innerHTML = '<div class="empty">No hay pedidos en esta vista todavía.</div>';
+      return;
+    }
+
+    $('#ordersGrid').innerHTML = list.map(o => {
+      const dt = new Date(o.created_at);
+      const timeStr = dt.toLocaleString('es-CO', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+      const itemsHtml = (o.items || []).map(i => `<div class="oitem"><b>${i.count} × ${i.title}</b> — ${money(i.total)}${i.detail ? `<small>${i.detail}</small>` : ''}</div>`).join('');
+      const waPhone = '57' + String(o.customer_phone || '').replace(/\D/g, '').replace(/^57/, '');
+      const mapUrl = o.lat && o.lng ? `https://maps.google.com/?q=${o.lat},${o.lng}` : null;
+
+      const dInfo = calcOrderDeditos(o);
+      const dParts = Object.entries(dInfo.byKey).map(([k, qty]) => {
+        const [sz, fid] = k.split(':');
+        return `${qty} ${flavorNameMap[fid] || fid} (${sz === 'mini' ? 'Mini' : 'Trad.'})`;
+      });
+      const dedosSummary = dInfo.total
+        ? `<div class="dedos-box">🥢 <b>${dInfo.total} deditos</b>${dParts.length ? `: ${dParts.join(' · ')}` : ''} ${o.inventory_deducted ? '· ✅ Descontado' : '· ⏳ Sin descontar'}</div>`
+        : '';
+
+      return `<article class="ocard st-${o.status}">
+        <div class="ohead">
+          <div><span class="ocode">#${o.order_code}</span> <span class="otime">· ${timeStr}</span></div>
+          <span class="badge b-${o.status}">${o.status}</span>
+        </div>
+        <div class="oitems">${itemsHtml}</div>
+        ${dedosSummary}
+        <div class="ometa">
+          <span>🙋 <b>${o.customer_name}</b> · <a href="tel:${o.customer_phone}">${o.customer_phone}</a> · <a href="https://wa.me/${waPhone}" target="_blank">💬 WhatsApp</a></span>
+          <span>📍 ${o.address}${o.barrio ? ', ' + o.barrio : ''}${o.address_ref ? ` (${o.address_ref})` : ''}</span>
+          ${o.zone_name ? `<span>🛵 ${o.zone_name} (${o.distance_km} km) · Envío ${money(o.delivery_fee)} ${mapUrl ? `· <a href="${mapUrl}" target="_blank">🗺️ Ver mapa</a>` : ''}</span>` : ''}
+          <span>🗓️ <b>Para:</b> ${o.when_text}</span>
+          <span>💳 <b>Pago:</b> ${o.payment_method}</span>
+        </div>
+        ${o.notes ? `<div class="onotes">📝 ${o.notes}</div>` : ''}
+        <div class="ototal"><span>Total</span><strong>${money(o.total)}</strong></div>
+        <div class="oactions">
+          ${o.status === 'nuevo' ? `<button class="go" data-id="${o.id}" data-s="preparando">🔥 Preparar</button>` : ''}
+          ${o.status === 'preparando' ? `<button class="go" data-id="${o.id}" data-s="camino">🛵 En camino</button>` : ''}
+          ${o.status === 'camino' ? `<button class="go" data-id="${o.id}" data-s="entregado">✅ Entregado</button>` : ''}
+          ${dInfo.total && !o.inventory_deducted && o.status !== 'cancelado' ? `<button data-deduct="${o.id}">📦 Descontar</button>` : ''}
+          <button data-print="${o.id}">🖨️ Imprimir</button>
+          ${o.status !== 'cancelado' && o.status !== 'entregado' ? `<button data-id="${o.id}" data-s="cancelado">✖ Cancelar</button>` : ''}
+        </div>
+      </article>`;
+    }).join('');
+
+    document.querySelectorAll('.oactions button[data-s]').forEach(b => b.onclick = () => setStatus(b.dataset.id, b.dataset.s));
+    document.querySelectorAll('.oactions button[data-deduct]').forEach(b => b.onclick = () => {
+      const o = orders.find(x => x.id === b.dataset.deduct);
+      if (o) deductInventoryForOrder(o);
+    });
+    document.querySelectorAll('.oactions button[data-print]').forEach(b => b.onclick = () => {
+      const o = orders.find(x => x.id === b.dataset.print);
+      if (o) printComanda(o);
+    });
+  }
+
+  function renderInventory() {
+    const trad = inventory.filter(x => x.size === 'tradicional');
+    const mini = inventory.filter(x => x.size === 'mini');
+    const sum = arr => arr.reduce((s, x) => s + (x.stock_units || 0), 0);
+    const lowCount = inventory.filter(x => (x.stock_units || 0) <= 20).length;
+
+    $('#tabInventory').textContent = lowCount ? `📦 Inventario (${lowCount} bajo)` : '📦 Inventario';
+    $('#invKpis').innerHTML = `
+      <div class="kpi accent"><small>Total Tradicionales</small><b>${sum(trad)}</b></div>
+      <div class="kpi"><small>Total Mini</small><b>${sum(mini)}</b></div>
+      <div class="kpi"><small>Sabores con stock bajo (≤20)</small><b>${lowCount}</b></div>`;
+
+    const groupHtml = (title, items) => `
+      <div class="inv-group">
+        <h2>${title}</h2>
+        <div class="inv-grid">${items.map(r => `
+          <div class="inv-card ${r.stock_units <= 20 ? 'low' : ''}">
+            <div class="inv-top">
+              <b>${r.flavor_name}</b>
+              <span class="inv-stock">${r.stock_units} <small style="font-size:.75rem;color:var(--muted)">und</small></span>
+            </div>
+            <div class="inv-btns">
+              <button data-inv="${r.id}" data-d="-10">−10</button>
+              <button data-inv="${r.id}" data-d="10">+10</button>
+              <button data-inv="${r.id}" data-d="25">+25</button>
+              <button data-inv="${r.id}" data-d="50">+50</button>
+              <input type="number" min="0" value="${r.stock_units}" data-set="${r.id}" aria-label="Stock ${r.flavor_name}" />
+              <button data-save="${r.id}" title="Guardar cantidad">✓</button>
+            </div>
+          </div>`).join('')}
+        </div>
+      </div>`;
+
+    $('#inventoryBody').innerHTML = inventory.length
+      ? groupHtml('📏 Tamaño Tradicional (8 × 2 cm)', trad) + groupHtml('📏 Tamaño Mini (5 × 2 cm)', mini)
+      : '<div class="empty">Ejecuta el script <code>supabase-setup.sql</code> para inicializar los sabores del inventario.</div>';
+
+    document.querySelectorAll('.inv-btns button[data-inv]').forEach(b => b.onclick = () => {
+      const row = inventory.find(x => x.id === b.dataset.inv);
+      if (row) updateStock(row.id, (row.stock_units || 0) + +b.dataset.d);
+    });
+    document.querySelectorAll('.inv-btns input[data-set]').forEach(inp => inp.onchange = () => {
+      updateStock(inp.dataset.set, +inp.value);
+    });
+    document.querySelectorAll('.inv-btns button[data-save]').forEach(b => b.onclick = () => {
+      const inp = document.querySelector(`.inv-btns input[data-set="${b.dataset.save}"]`);
+      if (inp) updateStock(b.dataset.save, +inp.value);
+    });
+  }
+
+  $('#invAddForm').onsubmit = async e => {
+    e.preventDefault();
+    const size = $('#newInvSize').value;
+    const flavor_name = $('#newInvName').value.trim();
+    const qty = Math.max(0, Math.round(+$('#newInvQty').value || 0));
+    if (!flavor_name) return;
+    const flavor_id = flavor_name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    const id = `${size}:${flavor_id}`;
+    const existing = inventory.find(x => x.id === id);
+    const nextStock = existing ? (existing.stock_units || 0) + qty : qty;
+    const { error } = await sb.from('inventory').upsert({ id, size, flavor_id, flavor_name, stock_units: nextStock, updated_at: new Date().toISOString() });
+    if (error) { alert('Error al guardar en inventario: ' + error.message); return; }
+    $('#newInvName').value = '';
+    await loadInventory();
+    toast(existing ? `✅ Sumados +${qty} a ${flavor_name}` : `✅ ${flavor_name} agregado`);
+  };
+
+  function switchTab(t) {
+    activeTab = t;
+    $('#tabOrders').classList.toggle('active', t === 'orders');
+    $('#tabInventory').classList.toggle('active', t === 'inventory');
+    $('#ordersPane').classList.toggle('hidden', t !== 'orders');
+    $('#inventoryPane').classList.toggle('hidden', t !== 'inventory');
+  }
+  $('#tabOrders').onclick = () => switchTab('orders');
+  $('#tabInventory').onclick = () => switchTab('inventory');
+
+  $('#loginForm').onsubmit = async e => {
+    e.preventDefault();
+    $('#loginErr').textContent = '';
+    const { error } = await sb.auth.signInWithPassword({ email: $('#loginEmail').value.trim(), password: $('#loginPass').value });
+    if (error) $('#loginErr').textContent = 'Credenciales inválidas: ' + error.message;
+    else showDash();
+  };
+  $('#logoutBtn').onclick = async () => { await sb.auth.signOut(); showLogin(); };
+  $('#refreshBtn').onclick = () => { loadOrders(); loadInventory(); };
+  $('#soundBtn').onclick = () => { soundOn = !soundOn; $('#soundBtn').textContent = soundOn ? '🔔 Sonido: ON' : '🔕 Sonido: OFF'; };
+
+  checkAuth();
+})();

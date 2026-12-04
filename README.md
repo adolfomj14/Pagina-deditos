@@ -93,9 +93,29 @@ Luego entra desde tu navegador a `http://localhost:5173` (puedes activar el modo
 
 ---
 
-## 🚀 Cómo publicarlo gratis en internet
+## 🛠️ Panel Admin + Supabase + Vercel + Keep-Alive (GitHub)
 
-Como es una web estática, puedes publicarla en 2 minutos sin costo:
+La carpeta ya incluye:
+- `admin.html` y `admin.js`: panel visual en tiempo real (con sonido de alerta, KPIs del día y cambio de estado: *Nuevo → Preparando → En camino → Entregado*).
+- `supabase-setup.sql`: script para crear la tabla `orders`, la tabla `keepalive`, políticas de seguridad (RLS) y Realtime.
+- `.github/workflows/keep-supabase-alive.yml`: tarea automática en GitHub Actions que consulta Supabase cada 4 días para que **el plan gratuito nunca se pause por inactividad**.
 
-1. **Netlify Drop (más rápido):** entra a [app.netlify.com/drop](https://app.netlify.com/drop), arrastra la carpeta `deditos-cali-web` y te da un enlace `https://...netlify.app` listo para poner en tu biografía de Instagram y respuesta automática de WhatsApp.
-2. **GitHub Pages / Vercel / Cloudflare Pages:** sube la carpeta a un repositorio y actívalo como sitio estático (sin paso de build).
+### Pasos para activarlo
+
+1. **Crear proyecto en Supabase (gratis):**
+   - Entra a [supabase.com](https://supabase.com), crea un proyecto.
+   - Ve a **SQL Editor**, pega todo el contenido de [`supabase-setup.sql`](supabase-setup.sql) y presiona **Run**.
+   - Ve a **Authentication → Users → Add user** y crea el correo y contraseña con los que entrarás a `admin.html`.
+2. **Conectar la web (`config.js`):**
+   - Ve a **Project Settings → API** en Supabase y copia **Project URL** y **anon / public key**.
+   - Pégalos en `config.js` dentro de `supabase: { url: "...", anonKey: "..." }`.
+3. **Activar el Keep-Alive en GitHub (para que Supabase no se cierre/pause):**
+   - En tu repositorio de GitHub ve a **Settings → Secrets and variables → Actions → New repository secret**.
+   - Crea dos secrets:
+     - `SUPABASE_URL`: tu Project URL (sin `/` al final).
+     - `SUPABASE_ANON_KEY`: tu anon key.
+   - Puedes probarlo de una vez en la pestaña **Actions → Keep Supabase Alive → Run workflow**.
+4. **Publicar en Vercel:**
+   - Entra a [vercel.com](https://vercel.com), importa tu repositorio de GitHub y haz clic en **Deploy** (no necesita comando de build, es estático).
+   - Tu tienda quedará en `https://tu-proyecto.vercel.app` y tu panel en `https://tu-proyecto.vercel.app/admin.html`.
+

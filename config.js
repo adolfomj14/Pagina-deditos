@@ -10,10 +10,10 @@ window.DEDITOS_CONFIG = {
   business: {
     name: "Deditos Cali",
     tagline: "Relleno de punta a punta",
-    whatsappNumber: "573000000000",            // [PENDIENTE] tu WhatsApp con 57 delante, sin + ni espacios
+    whatsappNumber: "573053741695",            // [PENDIENTE] tu WhatsApp con 57 delante, sin + ni espacios
     instagram: "deditoscali",                   // [PENDIENTE] confirma tu usuario
     // [PENDIENTE] Coordenadas de tu cocina (búscala en Google Maps > clic derecho > copiar coordenadas)
-    storeLocation: { lat: 3.4516, lng: -76.5320 },
+    storeLocation: { lat: 3.414305913204554, lng: -76.52466401779127 },
     storeAddressText: "Cali, Valle del Cauca",
     pickupEnabled: false,
     // [PENDIENTE] Horario de entregas y días de anticipación para programar
@@ -26,12 +26,24 @@ window.DEDITOS_CONFIG = {
     paymentMethods: ["Nequi", "Daviplata", "Transferencia Bancolombia", "Efectivo contra entrega"] // [PENDIENTE]
   },
 
+  // Mapa: pega aquí tu API key gratuita de Geoapify (si está vacía usa mapa estándar sin key)
+  map: {
+    geoapifyApiKey: "1d81554a45f543aca6cf52505d763989" // tu API key de Geoapify
+  },
+
+  // Supabase (para guardar pedidos y verlos en admin.html)
+  // Encuentra ambos datos en Supabase > Project Settings > API
+  supabase: {
+    url: "https://thagfncmjmtwlimsccyv.supabase.co",     // [PENDIENTE] ej: "https://tuproyecto.supabase.co"
+    anonKey: "sb_publishable_Hj04YbmXKOZRocWw1lAdXg_qbShSqRa"  // [PENDIENTE] tu clave pública anon/publishable
+  },
+
   // [PENDIENTE] Radios de domicilio desde tu cocina (en km) con su precio
   deliveryZones: [
-    { name: "Zona 1", maxKm: 3,  price: 5000,  color: "#22c55e" },
-    { name: "Zona 2", maxKm: 6,  price: 7000,  color: "#eab308" },
-    { name: "Zona 3", maxKm: 9,  price: 9000,  color: "#f97316" },
-    { name: "Zona 4", maxKm: 13, price: 12000, color: "#ef4444" }
+    { name: "Zona 1", maxKm: 2,  price: 5000,  color: "#22c55e" },
+    { name: "Zona 2", maxKm: 4,  price: 7000,  color: "#eab308" },
+    { name: "Zona 3", maxKm: 6,  price: 10000,  color: "#f97316" },
+    { name: "Zona 4", maxKm: 10, price: 16000, color: "#ef4444" }
   ],
 
   // Modos de preparación (precios distintos por modo)
