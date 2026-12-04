@@ -1,6 +1,5 @@
 -- ============================================================
---  DEDITOS CALI · Configuración de Supabase
---  Pega y ejecuta este script en Supabase > SQL Editor
+-- DEDITOS CALI · Configuración de Supabase
 -- ============================================================
 
 -- 1. Tabla de pedidos
@@ -30,15 +29,20 @@ create table if not exists public.orders (
   inventory_deducted boolean not null default false
 );
 
--- Si ya habías creado la tabla orders antes, ejecuta esto por si falta la columna:
-alter table public.orders add column if not exists inventory_deducted boolean not null default false;
+-- Añade la columna si orders ya existía sin ella
+alter table public.orders
+  add column if not exists inventory_deducted boolean not null default false;
 
-create index if not exists orders_created_at_idx on public.orders (created_at desc);
-create index if not exists orders_status_idx on public.orders (status);
+create index if not exists orders_created_at_idx
+  on public.orders (created_at desc);
 
--- 2. Tabla de inventario de deditos (por tamaño y sabor)
+create index if not exists orders_status_idx
+  on public.orders (status);
+
+
+-- 2. Tabla de inventario
 create table if not exists public.inventory (
-  id text primary key, -- ej: "tradicional:queso", "mini:hawaiano"
+  id text primary key,
   size text not null check (size in ('tradicional', 'mini')),
   flavor_id text not null,
   flavor_name text not null,
@@ -61,60 +65,107 @@ insert into public.inventory (id, size, flavor_id, flavor_name, stock_units) val
   ('mini:tocineta',          'mini',        'tocineta',   'Queso tocineta',  0)
 on conflict (id) do nothing;
 
--- 3. Tabla mínima para el keep-alive de GitHub Actions (sin exponer pedidos)
+
+-- 3. Tabla keepalive
 create table if not exists public.keepalive (
-  id int primary key,
+  id integer primary key,
   note text default 'ok'
 );
-insert into public.keepalive (id, note) values (1, 'ok') on conflict (id) do nothing;
 
--- 4. Seguridad (Row Level Security)
+insert into public.keepalive (id, note)
+values (1, 'ok')
+on conflict (id) do nothing;
+
+
+-- 4. Row Level Security
 alter table public.orders enable row level security;
 alter table public.inventory enable row level security;
 alter table public.keepalive enable row level security;
 
--- Clientes (anon) solo pueden CREAR pedidos, nunca leer los de otros
+-- Los clientes pueden crear pedidos
 drop policy if exists "clientes_insertan_pedidos" on public.orders;
+
 create policy "clientes_insertan_pedidos"
-  on public.orders for insert
+  on public.orders
+  for insert
   to anon, authenticated
   with check (true);
 
--- Solo el Admin autenticado puede ver, actualizar o borrar pedidos
+-- Acceso de usuarios autenticados a pedidos
 drop policy if exists "admin_lee_pedidos" on public.orders;
+
 create policy "admin_lee_pedidos"
-  on public.orders for select
+  on public.orders
+  for select
   to authenticated
   using (true);
 
 drop policy if exists "admin_actualiza_pedidos" on public.orders;
+
 create policy "admin_actualiza_pedidos"
-  on public.orders for update
+  on public.orders
+  for update
   to authenticated
   using (true)
   with check (true);
 
 drop policy if exists "admin_borra_pedidos" on public.orders;
+
 create policy "admin_borra_pedidos"
-  on public.orders for delete
+  on public.orders
+  for delete
   to authenticated
   using (true);
 
--- Solo el Admin autenticado puede leer o editar inventario
+-- Acceso de usuarios autenticados al inventario
 drop policy if exists "admin_inventario" on public.inventory;
+
 create policy "admin_inventario"
-  on public.inventory for all
+  on public.inventory
+  for all
   to authenticated
   using (true)
   with check (true);
 
--- El workflow de GitHub puede leer solo la tabla keepalive
+-- El workflow puede leer keepalive
 drop policy if exists "keepalive_select" on public.keepalive;
+
 create policy "keepalive_select"
-  on public.keepalive for select
+  on public.keepalive
+  for select
   to anon, authenticated
   using (true);
 
--- 5. Activar Realtime para que el panel Admin reciba pedidos e inventario al instante
-alter publication supabase_realtime add table public.orders;
-alter publication supabase_realtime add table public.inventory;
+
+-- 5. Realtime: agrega las tablas solo si aún no están publicadas
+do $$
+begin
+  if not exists (
+    select 1
+    from pg_publication
+    where pubname = 'supabase_realtime'
+  ) then
+    raise exception 'No existe la publicación supabase_realtime';
+  end if;
+
+  if not exists (
+    select 1
+    from pg_publication_tables
+    where pubname = 'supabase_realtime'
+      and schemaname = 'public'
+      and tablename = 'orders'
+  ) then
+    alter publication supabase_realtime add table public.orders;
+  end if;
+
+  if not exists (
+    select 1
+    from pg_publication_tables
+    where pubname = 'supabase_realtime'
+      and schemaname = 'public'
+      and tablename = 'inventory'
+  ) then
+    alter publication supabase_realtime add table public.inventory;
+  end if;
+end
+$$;
