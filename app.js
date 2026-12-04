@@ -1,0 +1,824 @@
+/* =========================================================
+   Deditos Cali — Menú interactivo + domicilio + WhatsApp
+   Toda la información del negocio vive en config.js
+   ========================================================= */
+(() => {
+  const C = window.DEDITOS_CONFIG;
+  const $ = (s, el = document) => el.querySelector(s);
+  const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+  const money = n => '$' + Math.round(n).toLocaleString('es-CO');
+  const byId = (arr, id) => arr.find(x => x.id === id);
+  const LS_CART = 'deditos_cart_v1';
+  const LS_CUST = 'deditos_customer_v1';
+
+  /* ---------------- Estado ---------------- */
+  const B = { step: 0, mode: 'fritos', size: 'tradicional', line: 'clasicos', combo: 1, flavors: [], premium: null, boxQty: null, count: 1, addons: {} };
+  let cart = JSON.parse(localStorage.getItem(LS_CART) || '[]');
+  const CO = { delivery: 'domicilio', latlng: null, km: null, zone: null, when: 'asap', date: null, time: null, payment: null, addrTouched: false };
+
+  const STEPS = ['Preparación', 'Tamaño', 'Sabores', 'Cantidad', 'Extras'];
+
+  /* =========================================================
+     SVG del dedito (vertical, con espiral y relleno visible)
+     ========================================================= */
+  function deditoSVG({ lengthCm, widthCm, px, mode = 'fritos', fills = [], uid = Math.random().toString(36).slice(2, 7) }) {
+    const w = widthCm * px, h = lengthCm * px, pad = 4;
+    const W = w + pad * 2, H = h + pad * 2;
+    const dough = mode === 'congelados' ? ['#F6E7C6', '#E3CC9E', '#CDB283'] : ['#F5B354', '#E08B2E', '#B8641A'];
+    const bands = [];
+    const n = Math.max(3, Math.round(lengthCm * 0.75));
+    for (let i = 1; i <= n; i++) {
+      const y = pad + (h / (n + 0.6)) * i + w * 0.15;
+      bands.push(`<path d="M${pad - 2},${y} Q${pad + w * 0.55},${y - w * 0.05} ${pad + w + 2},${y - w * 0.55}" stroke="${dough[2]}" stroke-width="${Math.max(1.5, px * 0.09)}" fill="none" opacity=".55" stroke-linecap="round"/>`);
+      bands.push(`<path d="M${pad - 2},${y + px * 0.12} Q${pad + w * 0.55},${y + px * 0.07} ${pad + w + 2},${y - w * 0.55 + px * 0.12}" stroke="#fff" stroke-width="${Math.max(1, px * 0.05)}" fill="none" opacity=".25"/>`);
+    }
+    // Relleno visible en la punta (corte)
+    let cap = '';
+    if (fills.length) {
+      const cx = pad + w / 2, cy = pad + w * 0.42, rx = w * 0.36, ry = w * 0.2;
+      const stripeW = (rx * 2) / fills.length;
+      const stripes = fills.map((c, i) => `<rect x="${cx - rx + i * stripeW}" y="${cy - ry}" width="${stripeW + .5}" height="${ry * 2}" fill="${c}"/>`).join('');
+      cap = `<clipPath id="cap${uid}"><ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}"/></clipPath>
+        <ellipse cx="${cx}" cy="${cy}" rx="${rx + px * 0.08}" ry="${ry + px * 0.06}" fill="${dough[2]}" opacity=".6"/>
+        <g clip-path="url(#cap${uid})">${stripes}</g>
+        <ellipse cx="${cx - rx * 0.3}" cy="${cy - ry * 0.3}" rx="${rx * 0.25}" ry="${ry * 0.25}" fill="#fff" opacity=".35"/>`;
+    } else {
+      const cx = pad + w / 2, cy = pad + w * 0.42;
+      cap = `<path d="M${cx - w * 0.22},${cy} a${w * 0.22},${w * 0.18} 0 1 1 ${w * 0.3},${w * 0.05}" stroke="${dough[2]}" stroke-width="${Math.max(1.5, px * .09)}" fill="none" opacity=".7" stroke-linecap="round"/>`;
+    }
+    return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <linearGradient id="g${uid}" x1="0" x2="1"><stop offset="0" stop-color="${dough[1]}"/><stop offset=".45" stop-color="${dough[0]}"/><stop offset="1" stop-color="${dough[2]}"/></linearGradient>
+        <clipPath id="c${uid}"><rect x="${pad}" y="${pad}" width="${w}" height="${h}" rx="${w / 2}"/></clipPath>
+      </defs>
+      <rect x="${pad}" y="${pad}" width="${w}" height="${h}" rx="${w / 2}" fill="url(#g${uid})"/>
+      <g clip-path="url(#c${uid})">${bands.join('')}</g>
+      ${cap}
+    </svg>`;
+  }
+
+  /* =========================================================
+     SECCIÓN TAMAÑOS + regla
+     ========================================================= */
+  let selectedSizeView = 'tradicional';
+  const PX_PER_CM = 37.8; // 1 cm CSS ≈ tamaño real en la mayoría de celulares
+  function renderSizes() {
+    const px = PX_PER_CM;
+    const stage = $('#rulerStage');
+    const ruler = $('#ruler');
+    const maxCm = 9;
+    ruler.style.top = 'auto';
+    ruler.style.bottom = '3rem';
+    ruler.style.height = (maxCm * px) + 'px';
+    let ticks = '';
+    for (let i = 0; i <= maxCm * 2; i++) {
+      const cm = i / 2, y = maxCm * px - cm * px;
+      ticks += `<div class="tick ${i % 2 === 0 ? 'cm' : 'half'}" style="top:${y}px"></div>`;
+      if (i % 2 === 0) ticks += `<span class="lbl" style="top:${y}px">${cm}</span>`;
+    }
+    ruler.innerHTML = ticks + `<span class="lbl" style="top:-14px;left:0">cm</span>`;
+    stage.style.minHeight = (maxCm * px + 110) + 'px';
+
+    $('#sizeFigures').innerHTML = C.sizes.map(s => `
+      <div class="size-fig ${selectedSizeView === s.id ? 'active' : 'dim'}" data-size="${s.id}">
+        <span class="tag">${s.name}</span>
+        <span class="dims">${s.lengthCm} cm × ${s.widthCm} cm</span>
+        <div class="svgwrap">${deditoSVG({ lengthCm: s.lengthCm, widthCm: s.widthCm, px, mode: 'fritos' })}</div>
+      </div>`).join('');
+    $$('#sizeFigures .size-fig').forEach(el => el.onclick = () => { selectedSizeView = el.dataset.size; renderSizes(); });
+
+    $('#sizeInfoCards').innerHTML = C.sizes.map(s => {
+      const from = Math.min(...C.boxes.congelados[s.id].map(b => b.price / b.qty));
+      const boxes = C.boxes.fritos[s.id].map(b => 'x' + b.qty).join(' · ');
+      return `<div class="size-card ${selectedSizeView === s.id ? 'active' : ''}" data-size="${s.id}">
+        <img src="assets/frito-${s.id}.jpg" alt="Dedito ${s.name}"/>
+        <div><h4>${s.name} · ${s.lengthCm} cm</h4><p>${s.desc}</p><p>Cajas: ${boxes}</p>
+        <div class="from">Desde ${money(from)} c/u</div></div></div>`;
+    }).join('');
+    $$('#sizeInfoCards .size-card').forEach(el => el.onclick = () => {
+      selectedSizeView = el.dataset.size; renderSizes();
+      B.size = el.dataset.size; if (B.size === 'mini') B.line = 'clasicos'; B.boxQty = null; renderBuilder();
+    });
+  }
+
+  /* =========================================================
+     CALCULADORA DE ANTOJO
+     ========================================================= */
+  const PER_PERSON = { algo: { tradicional: 3, mini: 5 }, fiesta: { tradicional: 2, mini: 4 }, hambre: { tradicional: 5, mini: 8 } };
+  let occasion = 'algo';
+
+  function bestCombo(boxes, need) {
+    // DP: costo mínimo para llegar a >= need unidades
+    const maxQ = Math.max(...boxes.map(b => b.qty));
+    const lim = need + maxQ;
+    const dp = Array(lim + 1).fill(Infinity), pick = Array(lim + 1).fill(-1);
+    dp[0] = 0;
+    for (let u = 1; u <= lim; u++) boxes.forEach((b, i) => {
+      if (b.qty <= u && dp[u - b.qty] + b.price < dp[u]) { dp[u] = dp[u - b.qty] + b.price; pick[u] = i; }
+    });
+    let best = -1;
+    for (let u = need; u <= lim; u++) if (dp[u] < Infinity && (best < 0 || dp[u] < dp[best])) best = u;
+    const combo = {}; let u = best;
+    while (u > 0) { const b = boxes[pick[u]]; combo[b.qty] = (combo[b.qty] || 0) + 1; u -= b.qty; }
+    return { units: best, price: dp[best], combo };
+  }
+
+  function renderCalc() {
+    const people = +$('#peopleRange').value;
+    $('#peopleCount').textContent = people;
+    const html = C.sizes.map(s => {
+      const need = people * PER_PERSON[occasion][s.id];
+      const r = bestCombo(C.boxes.fritos[s.id], need);
+      const desc = Object.entries(r.combo).sort((a, b) => b[0] - a[0]).map(([q, n]) => `${n} × Caja x${q}`).join(' + ');
+      const first = Object.entries(r.combo).sort((a, b) => b[0] - a[0])[0];
+      return `<div class="rec"><div><b>${s.name}</b><small>${need} deditos aprox. → ${desc} (${r.units} und)</small>
+        <button class="btn btn-primary" data-size="${s.id}" data-qty="${first[0]}" data-count="${first[1]}" style="padding:.45rem .9rem;font-size:.82rem">Armar esta</button></div>
+        <div class="price">${money(r.price)}<small>fritos</small></div></div>`;
+    }).join('');
+    $('#calcResult').innerHTML = `<h4>Te recomendamos para ${people} ${people === 1 ? 'persona' : 'personas'}:</h4>${html}
+      <small style="color:#bfae9f">Congelados son más económicos. Puedes combinar hasta 4 sabores por caja.</small>`;
+    $$('#calcResult button').forEach(b => b.onclick = () => {
+      B.size = b.dataset.size; B.line = 'clasicos'; B.premium = null; B.boxQty = +b.dataset.qty; B.count = +b.dataset.count;
+      B.step = 2; renderBuilder(); renderSizesSync();
+      $('#armar').scrollIntoView();
+      toast('¡Listo! Ahora escoge tus sabores 😋');
+    });
+  }
+  function renderSizesSync() { selectedSizeView = B.size; renderSizes(); }
+  $('#peopleRange').oninput = renderCalc;
+  segInit('#occasionSeg', v => { occasion = v; renderCalc(); });
+
+  /* =========================================================
+     CONSTRUCTOR DE CAJA
+     ========================================================= */
+  function boxOptions() {
+    if (B.line === 'premium') {
+      const p = byId(C.premiumFlavors, B.premium) || C.premiumFlavors[0];
+      return p.prices[B.mode];
+    }
+    return C.boxes[B.mode][B.size];
+  }
+  function combineFee() { return B.line === 'clasicos' ? (C.combineFees[B.combo] || 0) : 0; }
+  function boxUnitPrice() {
+    const b = boxOptions().find(x => x.qty === B.boxQty);
+    return b ? b.price + combineFee() : 0;
+  }
+  function addonsTotal() { return Object.entries(B.addons).reduce((s, [id, n]) => s + byId(C.addons, id).price * n, 0); }
+  function builderTotal() { return boxUnitPrice() * B.count + addonsTotal(); }
+  function flavorColors() {
+    if (B.line === 'premium') { const p = byId(C.premiumFlavors, B.premium); return p ? [p.color] : []; }
+    return B.flavors.map(id => byId(C.classicFlavors, id).color);
+  }
+  function flavorNames() {
+    if (B.line === 'premium') { const p = byId(C.premiumFlavors, B.premium); return p ? [p.name] : []; }
+    return B.flavors.map(id => byId(C.classicFlavors, id).name);
+  }
+
+  function stepValid(i) {
+    if (i === 2) return B.line === 'premium' ? !!B.premium : B.flavors.length === B.combo;
+    if (i === 3) return !!B.boxQty && B.count > 0;
+    return true;
+  }
+
+  function renderStepper() {
+    $('#stepper').innerHTML = STEPS.map((s, i) => `<li class="${i < B.step ? 'done' : ''} ${i === B.step ? 'current' : ''}" data-i="${i}"><div class="bar"><i></i></div><span class="lbl">${i + 1}. ${s}</span></li>`).join('');
+    $$('#stepper li').forEach(li => li.onclick = () => {
+      const t = +li.dataset.i;
+      for (let k = 0; k < t; k++) if (!stepValid(k)) { B.step = k; renderBuilder(); return toast(k === 2 ? 'Escoge al menos un sabor' : 'Escoge una caja'); }
+      B.step = t; renderBuilder();
+    });
+  }
+
+  function renderStep() {
+    const P = $('#stepPanel');
+    P.style.animation = 'none'; void P.offsetWidth; P.style.animation = '';
+    const s = B.step;
+
+    if (s === 0) {
+      P.innerHTML = `<h3>¿Cómo los quieres?</h3><p class="sub">Los precios cambian según la preparación.</p>
+        <div class="opt-grid">${C.modes.map(m => {
+          const from = Math.min(...Object.values(C.boxes[m.id]).flat().map(b => b.price));
+          return `<button class="opt ${B.mode === m.id ? 'active' : ''}" data-v="${m.id}">
+            <span class="check">✓</span>
+            <img class="thumb" src="assets/${m.id === 'fritos' ? 'frito' : 'congelado'}-tradicional.jpg" alt="${m.name}"/>
+            <h4>${m.emoji} ${m.name}</h4><p>${m.desc}</p><span class="per">Cajas desde</span><span class="price">${money(from)}</span></button>`;
+        }).join('')}</div>`;
+      $$('.opt', P).forEach(b => b.onclick = () => { B.mode = b.dataset.v; renderBuilder(); });
+    }
+
+    if (s === 1) {
+      P.innerHTML = `<h3>Escoge el tamaño</h3><p class="sub">Los dos tienen relleno de punta a punta.</p>
+        <div class="opt-grid">${C.sizes.map(z => {
+          const bx = C.boxes[B.mode][z.id];
+          const per = Math.min(...bx.map(b => b.price / b.qty));
+          return `<button class="opt ${B.size === z.id ? 'active' : ''}" data-v="${z.id}">
+            <span class="check">✓</span>
+            <div style="display:flex;align-items:flex-end;gap:1rem;min-height:120px">
+              ${deditoSVG({ lengthCm: z.lengthCm, widthCm: z.widthCm, px: 14, mode: B.mode })}
+              <div><h4>${z.name}</h4><p>${z.lengthCm} cm de largo × ${z.widthCm} cm</p></div>
+            </div>
+            <p>${z.desc}</p>
+            <p>Cajas: ${bx.map(b => 'x' + b.qty).join(', ')}</p>
+            <span class="per">desde ${money(per)} c/u</span></button>`;
+        }).join('')}</div>`;
+      $$('.opt', P).forEach(b => b.onclick = () => {
+        B.size = b.dataset.v; if (B.size === 'mini' && B.line === 'premium') { B.line = 'clasicos'; B.premium = null; }
+        B.boxQty = null; renderBuilder(); renderSizesSync();
+      });
+    }
+
+    if (s === 2) {
+      const premiumAllowed = B.size === 'tradicional';
+      let inner = '';
+      if (B.line === 'clasicos') {
+        const n = B.combo;
+        const comboCards = Object.entries(C.combineFees).map(([k, f]) => `
+          <button class="combo-card ${n == k ? 'active' : ''}" data-combo="${k}">
+            <span class="combo-icon">${'<i></i>'.repeat(+k)}</span>
+            <b>${k == 1 ? 'Un solo sabor' : k + ' sabores'}</b>
+            <small>${f ? '+' + money(f) + ' por caja' : 'Sin costo extra'}</small>
+          </button>`).join('');
+        const slots = Array.from({ length: n }, (_, i) => {
+          const f = byId(C.classicFlavors, B.flavors[i]);
+          return f
+            ? `<button class="slot filled" data-rm="${f.id}"><span class="flavor-dot sm" style="background:${f.color}">${f.emoji}</span>${f.name}<span class="x">✕</span></button>`
+            : `<span class="slot ${i === B.flavors.length ? 'next' : ''}">${n > 1 ? 'Sabor ' + (i + 1) : 'Tu sabor'}</span>`;
+        }).join('');
+        const missing = n - B.flavors.length;
+        inner = `
+          <div class="q"><span class="qn">1</span> ¿Quieres un solo sabor o combinar?</div>
+          <div class="combo-grid">${comboCards}</div>
+          <div class="q"><span class="qn">2</span> ${n === 1 ? 'Escoge tu sabor' : `Escoge tus ${n} sabores`}</div>
+          <div class="slots">${slots}</div>
+          <p class="slot-hint">${missing > 0
+            ? (B.flavors.length === 0 ? (n === 1 ? '👇 Toca el sabor que quieres' : `👇 Toca ${n} sabores distintos`) : `👇 Te falta${missing > 1 ? 'n' : ''} ${missing} sabor${missing > 1 ? 'es' : ''}`)
+            : (n === 1 ? '✅ ¡Listo! Toca otro sabor si quieres cambiarlo.' : `✅ ¡Listo! Tu caja vendrá repartida en ${n} sabores.`)}</p>
+          <div class="flavor-grid">${C.classicFlavors.map(f => {
+            const idx = B.flavors.indexOf(f.id);
+            return `<button class="flavor-card ${idx >= 0 ? 'active' : ''}" data-v="${f.id}">
+              <div class="fphoto" style="${f.photo ? `background-image:url('${f.photo}')` : `background:${f.color}`}">${f.photo ? '' : `<span>${f.emoji}</span>`}</div>
+              <span class="fname">${f.name}</span>
+              ${idx >= 0 ? `<span class="fbadge">${n > 1 ? idx + 1 : '✓'}</span>` : ''}
+            </button>`;
+          }).join('')}</div>`;
+      } else {
+        inner = `<div class="info-banner">⭐ Los sabores premium vienen solo en tamaño tradicional y en cajas de un solo sabor (x10 o x25).</div>
+          <div class="opt-grid">${C.premiumFlavors.map(p => {
+            const pr = p.prices[B.mode];
+            return `<button class="opt flavor-opt ${B.premium === p.id ? 'active' : ''}" data-v="${p.id}">
+              <span class="flavor-dot" style="background:${p.color}">${p.emoji.slice(0, 2)}</span>
+              <div><h4>${p.name}</h4><p>${pr.map(b => `x${b.qty} ${money(b.price)}`).join(' · ')}</p></div>
+              <span class="check">✓</span></button>`;
+          }).join('')}</div>`;
+      }
+      P.innerHTML = `<h3>Escoge tus sabores</h3>
+        <div class="seg line-tabs" id="lineSeg">
+          <button data-v="clasicos" class="${B.line === 'clasicos' ? 'active' : ''}">🧀 Clásicos</button>
+          <button data-v="premium" class="${B.line === 'premium' ? 'active' : ''}" ${premiumAllowed ? '' : 'disabled style="opacity:.4"'}>⭐ Premium ${premiumAllowed ? '' : '(solo tradicional)'}</button>
+        </div>${inner}`;
+      $$('#lineSeg button', P).forEach(b => b.onclick = () => {
+        if (b.disabled) return;
+        if (B.line !== b.dataset.v) { B.line = b.dataset.v; B.boxQty = null; }
+        renderBuilder();
+      });
+      $$('.combo-card', P).forEach(b => b.onclick = () => {
+        B.combo = +b.dataset.combo;
+        if (B.flavors.length > B.combo) B.flavors = B.flavors.slice(0, B.combo);
+        renderBuilder();
+      });
+      $$('.slot.filled', P).forEach(b => b.onclick = () => { B.flavors = B.flavors.filter(x => x !== b.dataset.rm); renderBuilder(); });
+      $$('.flavor-card', P).forEach(b => b.onclick = () => {
+        const v = b.dataset.v, i = B.flavors.indexOf(v);
+        if (i >= 0) B.flavors.splice(i, 1);
+        else if (B.combo === 1) B.flavors = [v];                 // un sabor: cambia directo
+        else if (B.flavors.length < B.combo) B.flavors.push(v);
+        else return toast(`Ya escogiste ${B.combo} sabores. Quita uno o elige ${B.combo < C.maxFlavorsPerBox ? (B.combo + 1) + ' sabores' : 'otra combinación'}.`);
+        renderBuilder();
+        if (B.flavors.length === B.combo && window.innerWidth < 960) setTimeout(() => toast('¡Sabores listos! 👉 Toca Siguiente'), 150);
+      });
+      $$('.opt', P).forEach(b => b.onclick = () => {
+        B.premium = b.dataset.v;
+        if (B.boxQty && !boxOptions().some(x => x.qty === B.boxQty)) B.boxQty = null;
+        renderBuilder();
+      });
+    }
+
+    if (s === 3) {
+      const opts = boxOptions();
+      const bestPer = Math.min(...opts.map(b => b.price / b.qty));
+      P.innerHTML = `<h3>¿Qué caja quieres?</h3><p class="sub">Entre más grande, más económico sale cada dedito.</p>
+        <div class="opt-grid">${opts.map(b => {
+          const per = b.price / b.qty;
+          const total = b.price + combineFee();
+          return `<button class="opt ${B.boxQty === b.qty ? 'active' : ''}" data-v="${b.qty}">
+            ${per === bestPer && opts.length > 1 ? '<span class="badge">Mejor precio</span>' : ''}
+            <span class="check">✓</span>
+            <h4>Caja x${b.qty}</h4>
+            <span class="price">${money(total)}</span>
+            <span class="per">${money(per)} c/u${combineFee() ? ` · incluye +${money(combineFee())} por combinar` : ''}</span>
+          </button>`;
+        }).join('')}</div>
+        <div class="boxes-count"><div><b>¿Cuántas cajas iguales?</b><br><small style="color:#a8968a">Mismos sabores y tamaño</small></div>
+          <div class="stepper-qty"><button data-d="-1">−</button><span>${B.count}</span><button data-d="1">+</button></div></div>`;
+      $$('.opt', P).forEach(b => b.onclick = () => { B.boxQty = +b.dataset.v; renderBuilder(); });
+      $$('.stepper-qty button', P).forEach(b => b.onclick = () => { B.count = Math.max(1, Math.min(20, B.count + +b.dataset.d)); renderBuilder(); });
+    }
+
+    if (s === 4) {
+      P.innerHTML = `<h3>¿Le agregas algo?</h3><p class="sub">Acompaña tus deditos (opcional).</p>
+        ${C.addons.map(a => `<div class="addon-row"><div class="l"><span class="e">${a.emoji}</span><div><h4>${a.name}</h4><p>+${money(a.price)}</p></div></div>
+          <div class="stepper-qty"><button data-id="${a.id}" data-d="-1">−</button><span>${B.addons[a.id] || 0}</span><button data-id="${a.id}" data-d="1">+</button></div></div>`).join('')}
+        <div class="info-banner" style="margin-top:1rem">✅ ¡Todo listo! Toca <b>Agregar al pedido</b> para sumar esta caja. Puedes armar otra caja con sabores distintos después.</div>`;
+      $$('.stepper-qty button', P).forEach(b => b.onclick = () => {
+        const id = b.dataset.id; B.addons[id] = Math.max(0, Math.min(20, (B.addons[id] || 0) + +b.dataset.d));
+        if (!B.addons[id]) delete B.addons[id];
+        renderBuilder();
+      });
+    }
+
+    $('#prevStep').style.visibility = s === 0 ? 'hidden' : 'visible';
+    $('#nextStep').style.display = s === STEPS.length - 1 ? 'none' : '';
+  }
+
+  let lastTotal = 0;
+  function renderPreview() {
+    const size = byId(C.sizes, B.size), mode = byId(C.modes, B.mode);
+    $('#previewPhoto').style.backgroundImage = `url('assets/${B.mode === 'fritos' ? 'frito' : 'congelado'}-${B.size}.jpg')`;
+    $('#previewPhoto').innerHTML = `<span class="ptag">${mode.emoji} ${mode.name} · ${size.name}</span>`;
+    const fills = flavorColors();
+    $('#previewDedito').innerHTML = `<div style="transform:rotate(-90deg)">${deditoSVG({ lengthCm: size.lengthCm, widthCm: size.widthCm, px: 13, mode: B.mode, fills })}</div>`;
+
+    // Caja visual
+    const qty = B.boxQty || boxOptions()[0].qty;
+    const cols = B.size === 'mini' ? (qty >= 50 ? 10 : 5) : 5;
+    const doughCol = B.mode === 'congelados' ? '#EAD7B0' : '#E59A3E';
+    const cols2 = fills.length ? fills : ['transparent'];
+    const per = Math.ceil(qty / cols2.length);
+    let html = '';
+    for (let i = 0; i < qty; i++) html += `<div class="mini-ded" style="background:${doughCol};--fc:${cols2[Math.min(cols2.length - 1, Math.floor(i / per))]};animation-delay:${Math.min(i * 8, 400)}ms;${B.size === 'mini' ? 'height:10px' : ''}"></div>`;
+    const box = $('#previewBox');
+    box.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
+    box.style.opacity = B.boxQty ? 1 : .45;
+    box.innerHTML = html;
+
+    const names = flavorNames();
+    const rows = [
+      ['Sabores', names.length ? names.join(', ') : '<span style="color:#c9a98e">Sin escoger</span>'],
+      ['Caja', B.boxQty ? `x${B.boxQty} unidades${B.count > 1 ? ` · ${B.count} cajas` : ''}` : '<span style="color:#c9a98e">Sin escoger</span>'],
+    ];
+    if (combineFee()) rows.push([`Combinar ${B.flavors.length} sabores`, '+' + money(combineFee()) + (B.count > 1 ? ' c/caja' : '')]);
+    Object.entries(B.addons).forEach(([id, n]) => { const a = byId(C.addons, id); rows.push([`${n} × ${a.name}`, money(a.price * n)]); });
+    $('#previewSummary').innerHTML = rows.map(r => `<div class="row"><span>${r[0]}</span><b>${r[1]}</b></div>`).join('');
+
+    const t = builderTotal();
+    const el = $('#previewTotal');
+    el.textContent = money(t);
+    if (t !== lastTotal) { el.classList.remove('price-flash'); void el.offsetWidth; el.classList.add('price-flash'); lastTotal = t; }
+    $('#addToCart').disabled = !(stepValid(2) && stepValid(3));
+    $('#addToCart').textContent = !stepValid(2)
+      ? (B.line === 'premium' ? 'Escoge un sabor' : `Escoge ${B.combo === 1 ? 'un sabor' : B.combo + ' sabores'}`)
+      : !stepValid(3) ? 'Escoge tu caja' : 'Agregar al pedido 🛒';
+    updateMbar();
+  }
+
+  function renderBuilder() { renderStepper(); renderStep(); renderPreview(); }
+
+  $('#prevStep').onclick = () => { if (B.step > 0) { B.step--; renderBuilder(); } };
+  $('#nextStep').onclick = () => {
+    if (!stepValid(B.step)) return toast(B.step === 2 ? (B.line === 'premium' ? 'Escoge un sabor premium ⭐' : `Escoge ${B.combo === 1 ? 'un sabor' : B.combo + ' sabores'} 🧀`) : 'Escoge una caja 📦');
+    B.step = Math.min(STEPS.length - 1, B.step + 1); renderBuilder();
+    if (window.innerWidth < 960) $('#stepper').scrollIntoView({ block: 'start' });
+  };
+  $('#mbarBtn').onclick = () => {
+    if (B.step === STEPS.length - 1) $('#addToCart').click();
+    else $('#nextStep').click();
+  };
+
+  $('#addToCart').onclick = () => {
+    if (!stepValid(2) || !stepValid(3)) return;
+    const size = byId(C.sizes, B.size), mode = byId(C.modes, B.mode);
+    cart.push({
+      key: 'b' + Date.now(), type: 'box', mode: B.mode, size: B.size,
+      title: `Caja x${B.boxQty} ${size.name} · ${mode.name}`,
+      detail: `${B.line === 'premium' ? '⭐ ' : ''}${flavorNames().join(', ')}${combineFee() ? ` (combinación ${B.flavors.length} sabores +${money(combineFee())})` : ''}`,
+      unit: boxUnitPrice(), count: B.count
+    });
+    Object.entries(B.addons).forEach(([id, n]) => {
+      const a = byId(C.addons, id);
+      const ex = cart.find(x => x.type === 'addon' && x.id === id);
+      if (ex) ex.count += n; else cart.push({ key: 'a' + id, type: 'addon', id, title: a.name, emoji: a.emoji, unit: a.price, count: n });
+    });
+    saveCart();
+    confetti();
+    $('#cartBtn').classList.remove('bump'); void $('#cartBtn').offsetWidth; $('#cartBtn').classList.add('bump');
+    toast('¡Caja agregada! 🎉 Arma otra o ve a tu pedido');
+    Object.assign(B, { flavors: [], premium: null, boxQty: null, count: 1, addons: {}, step: 2 });
+    renderBuilder();
+  };
+
+  /* =========================================================
+     TIPS
+     ========================================================= */
+  const TIPS = {
+    freir: [
+      ['🧊', 'Saca tus deditos del congelador (no los descongeles).'],
+      ['🔥', 'Calienta suficiente aceite (que cubra los deditos) a <b>fuego alto</b> por 3–5 minutos.'],
+      ['🥢', 'Echa de <b>4 a 6 deditos</b> congelados y fríelos 2–3 minutos a fuego medio bajo.'],
+      ['🔄', '¡Ahora un par de vueltas! Déjalos 2–3 minutos más.'],
+      ['😋', '¡Y listo! Doraditos y crujientes.']
+    ],
+    airfryer: [
+      ['🥚', 'Bate un huevo.'],
+      ['🖌️', 'Pinta de 5 a 8 deditos congelados con el huevo.'],
+      ['💨', 'Mételos a la freidora de aire a máxima temperatura <b>(200 °C / 400 °F) por 14 minutos</b>.'],
+      ['🔄', 'A la mitad del tiempo (7 min) ábrela y voltéalos.'],
+      ['😋', 'Sácalos, espera que enfríen un poco ¡y disfruta!']
+    ]
+  };
+  function renderTips(v) {
+    const warn = v === 'freir'
+      ? '⚠️ Si no puedes despegar los deditos, golpea unos con otros. Para el mejor resultado recomendamos freírlos en aceite.'
+      : '⚠️ El resultado ideal es en aceite, pero si prefieres Air Fryer sigue estos pasos con el huevo para que queden dorados.';
+    $('#tipsContent').innerHTML = TIPS[v].map((t, i) => `<div class="tip" style="animation-delay:${i * 70}ms"><span class="n">${i + 1}</span><div class="e">${t[0]}</div><p>${t[1]}</p></div>`).join('') + `<div class="tip-warning">${warn}</div>`;
+  }
+  segInit('#tipsSeg', renderTips);
+
+  /* =========================================================
+     CARRITO
+     ========================================================= */
+  function saveCart() { localStorage.setItem(LS_CART, JSON.stringify(cart)); renderCart(); }
+  const productsTotal = () => cart.reduce((s, i) => s + i.unit * i.count, 0);
+  const itemsCount = () => cart.reduce((s, i) => s + i.count, 0);
+
+  function renderCart() {
+    $('#cartCount').textContent = itemsCount();
+    $('#floatCount').textContent = itemsCount();
+    $('#floatTotal').textContent = money(productsTotal() + (deliveryFee() || 0));
+    const L = $('#cartList');
+    if (!cart.length) {
+      L.innerHTML = `<div class="cart-empty"><div class="e">🥢</div><p>Aún no tienes deditos en tu pedido.</p><a href="#armar" class="btn btn-primary">Armar mi caja</a></div>`;
+    } else {
+      L.innerHTML = cart.map(i => `<div class="cart-item">
+        ${i.type === 'box' ? `<img src="assets/${i.mode === 'fritos' ? 'frito' : 'congelado'}-${i.size}.jpg" alt=""/>` : `<div class="ci-emoji">${i.emoji}</div>`}
+        <div class="info"><h4>${i.title}</h4>${i.detail ? `<p>${i.detail}</p>` : ''}<p>${money(i.unit)} c/u</p></div>
+        <div class="r"><b>${money(i.unit * i.count)}</b>
+          <div class="stepper-qty qty-light"><button data-k="${i.key}" data-d="-1">−</button><span>${i.count}</span><button data-k="${i.key}" data-d="1">+</button></div>
+        </div></div>`).join('') + `<a href="#armar" class="link-btn">+ Armar otra caja</a>`;
+      $$('#cartList .stepper-qty button').forEach(b => b.onclick = () => {
+        const it = cart.find(x => x.key === b.dataset.k);
+        it.count += +b.dataset.d;
+        if (it.count <= 0) cart = cart.filter(x => x !== it);
+        saveCart();
+      });
+    }
+    renderSummary();
+    if (typeof updateFloat === 'function') updateFloat();
+  }
+  $('#cartBtn').onclick = () => $('#pedido').scrollIntoView();
+
+  /* =========================================================
+     MAPA Y DOMICILIO
+     ========================================================= */
+  const store = C.business.storeLocation;
+  const zones = [...C.deliveryZones].sort((a, b) => a.maxKm - b.maxKm);
+  let map, homeMarker;
+
+  function haversine(a, b) {
+    const R = 6371, toR = d => d * Math.PI / 180;
+    const dLat = toR(b.lat - a.lat), dLng = toR(b.lng - a.lng);
+    const h = Math.sin(dLat / 2) ** 2 + Math.cos(toR(a.lat)) * Math.cos(toR(b.lat)) * Math.sin(dLng / 2) ** 2;
+    return 2 * R * Math.asin(Math.sqrt(h));
+  }
+
+  function initMap() {
+    if (!window.L) { $('#map').innerHTML = '<p style="padding:1rem">No se pudo cargar el mapa. Revisa tu conexión.</p>'; return; }
+    map = L.map('map', { scrollWheelZoom: false }).setView([store.lat, store.lng], 12);
+    L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', { maxZoom: 19, attribution: '© OpenStreetMap · © CARTO' }).addTo(map);
+    [...zones].reverse().forEach(z => L.circle([store.lat, store.lng], { radius: z.maxKm * 1000, color: z.color, weight: 2, fillColor: z.color, fillOpacity: .07, dashArray: '6 6' }).addTo(map).bindTooltip(`${z.name}: ${money(z.price)}`, { sticky: true }));
+    L.marker([store.lat, store.lng], { icon: L.divIcon({ className: '', html: '<div class="store-marker" style="width:38px;height:38px">🥢</div>', iconSize: [38, 38], iconAnchor: [19, 19] }) }).addTo(map).bindPopup('<b>Deditos Cali</b><br>Aquí cocinamos 🔥');
+    map.fitBounds(L.latLng(store.lat, store.lng).toBounds(zones[zones.length - 1].maxKm * 2000), { padding: [10, 10] });
+    map.on('click', e => setHome(e.latlng, true));
+    $('#zonesLegend').innerHTML = zones.map((z, i) => `<span class="zone-chip" data-i="${i}"><i style="background:${z.color}"></i>${z.name} · hasta ${z.maxKm} km · <b>${money(z.price)}</b></span>`).join('');
+  }
+
+  function setHome(latlng, reverse) {
+    const ll = { lat: latlng.lat, lng: latlng.lng };
+    CO.latlng = ll;
+    if (!homeMarker) {
+      homeMarker = L.marker([ll.lat, ll.lng], { draggable: true, icon: L.divIcon({ className: '', html: '<div class="home-marker">📍</div>', iconSize: [34, 34], iconAnchor: [17, 32] }) }).addTo(map);
+      homeMarker.on('dragend', () => setHome(homeMarker.getLatLng(), true));
+    } else homeMarker.setLatLng([ll.lat, ll.lng]);
+    $('#mapHint').textContent = '✋ Puedes arrastrar el pin para ajustar';
+    CO.km = haversine(store, ll);
+    CO.zone = zones.find(z => CO.km <= z.maxKm) || null;
+    renderDelivery();
+    if (reverse) reverseGeocode(ll);
+  }
+
+  function deliveryFee() {
+    if (CO.delivery === 'recoger') return 0;
+    return CO.zone ? CO.zone.price : null;
+  }
+
+  function renderDelivery() {
+    const r = $('#deliveryResult');
+    $$('.zone-chip').forEach(c => c.classList.toggle('active', CO.zone && zones[+c.dataset.i] === CO.zone));
+    if (!CO.latlng) { r.className = 'delivery-result'; r.innerHTML = '📍 Ubica tu dirección en el mapa para calcular el domicilio.'; }
+    else if (CO.zone) { r.className = 'delivery-result ok'; r.innerHTML = `✅ ¡Llegamos! Estás a ${CO.km.toFixed(1)} km · ${CO.zone.name}<span class="big">${money(CO.zone.price)}</span>`; }
+    else { r.className = 'delivery-result out'; r.innerHTML = `😕 Estás a ${CO.km.toFixed(1)} km, fuera de nuestra zona de cobertura. Escríbenos y miramos cómo te lo hacemos llegar.`; }
+    renderSummary();
+  }
+
+  async function geocode(q) {
+    // Normaliza abreviaturas colombianas comunes para mejorar búsqueda
+    const clean = q.replace(/\bcra\.?\b/gi, 'Carrera').replace(/\bcll?\.?\b/gi, 'Calle').replace(/\bav\.?\b/gi, 'Avenida');
+    // 1) Photon (OSM, rápido y sin bloqueo CORS/file://)
+    try {
+      const pUrl = `https://photon.komoot.io/api/?q=${encodeURIComponent(clean + ', Cali, Colombia')}&lat=3.4516&lon=-76.5320&limit=6&lang=es`;
+      const r = await fetch(pUrl);
+      if (r.ok) {
+        const d = await r.json();
+        const feats = (d.features || []).filter(f => {
+          const [lon, lat] = f.geometry.coordinates;
+          return lat >= 3.28 && lat <= 3.58 && lon >= -76.64 && lon <= -76.42;
+        });
+        if (feats.length) {
+          return feats.map(f => {
+            const p = f.properties || {};
+            const parts = [p.name, p.street && (p.housenumber ? `${p.street} # ${p.housenumber}` : p.street), p.district || p.suburb, p.city].filter(Boolean);
+            return { lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0], display_name: [...new Set(parts)].join(', ') || 'Cali' };
+          });
+        }
+      }
+    } catch (e) { /* fallback a Nominatim */ }
+    // 2) Fallback: Nominatim
+    const nUrl = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&countrycodes=co&viewbox=-76.62,3.56,-76.44,3.30&bounded=1&q=${encodeURIComponent(clean + ', Cali')}`;
+    const res = await fetch(nUrl, { headers: { 'Accept-Language': 'es' } });
+    return res.json();
+  }
+  async function reverseGeocode(ll) {
+    try {
+      const res = await fetch(`https://photon.komoot.io/reverse?lat=${ll.lat}&lon=${ll.lng}&lang=es`);
+      const d = await res.json();
+      const p = (d.features && d.features[0] && d.features[0].properties) || {};
+      if (!CO.addrTouched && p.street) $('#address').value = [p.street, p.housenumber].filter(Boolean).join(' # ');
+      if (!$('#barrio').dataset.touched && (p.district || p.suburb || p.locality)) $('#barrio').value = p.district || p.suburb || p.locality;
+    } catch (e) { /* sin conexión: el cliente escribe la dirección */ }
+  }
+
+  async function doSearch() {
+    const q = $('#addrSearch').value.trim();
+    const ul = $('#searchResults');
+    if (q.length < 3) return;
+    ul.innerHTML = '<li>Buscando… 🔎</li>';
+    try {
+      const res = await geocode(q);
+      if (!res.length) { ul.innerHTML = '<li>No encontramos esa dirección. Prueba con el barrio o toca el mapa directamente 👆</li>'; setTimeout(() => ul.innerHTML = '', 4000); return; }
+      ul.innerHTML = res.map((r, i) => `<li data-i="${i}">📍 ${r.display_name.replace(/, Colombia$/, '')}</li>`).join('');
+      $$('li', ul).forEach(li => li.onclick = () => {
+        const r = res[+li.dataset.i];
+        ul.innerHTML = '';
+        map.setView([+r.lat, +r.lon], 16);
+        setHome({ lat: +r.lat, lng: +r.lon }, true);
+        if (!CO.addrTouched && /\d/.test(q)) $('#address').value = q;
+      });
+    } catch (e) { ul.innerHTML = '<li>Error al buscar. Toca el mapa para ubicarte.</li>'; }
+  }
+  $('#addrSearchBtn').onclick = doSearch;
+  $('#addrSearch').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); doSearch(); } };
+  $('#geoBtn').onclick = () => {
+    if (!navigator.geolocation) return toast('Tu navegador no permite ubicación');
+    toast('Buscando tu ubicación… 📡');
+    navigator.geolocation.getCurrentPosition(p => {
+      const ll = { lat: p.coords.latitude, lng: p.coords.longitude };
+      map.setView([ll.lat, ll.lng], 16); setHome(ll, true);
+    }, () => toast('No pudimos obtener tu ubicación. Toca el mapa 👆'), { enableHighAccuracy: true, timeout: 10000 });
+  };
+  $('#address').oninput = () => { CO.addrTouched = true; };
+  $('#barrio').oninput = () => { $('#barrio').dataset.touched = 1; };
+
+  segInit('#deliverySeg', v => {
+    CO.delivery = v;
+    $('#deliveryBlock').classList.toggle('hidden', v !== 'domicilio');
+    $('#pickupBlock').classList.toggle('hidden', v !== 'recoger');
+    if (v === 'domicilio' && map) setTimeout(() => map.invalidateSize(), 50);
+    renderSummary();
+  });
+  $('#pickupBlock').innerHTML = `🏠 <b>Recoges en nuestro punto:</b> ${C.business.storeAddressText}<br><small>Te enviamos la ubicación exacta por WhatsApp al confirmar.</small>`;
+  if (!C.business.pickupEnabled) {
+    $('#deliverySeg').classList.add('hidden');
+    $('#pickupBlock').classList.add('hidden');
+  }
+
+  /* =========================================================
+     PROGRAMACIÓN (fecha / hora)
+     ========================================================= */
+  const DAYS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+  const MONTHS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+  const fmtHour = (h, m) => `${((h + 11) % 12) + 1}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
+  const dateKey = d => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+
+  function slotsFor(date) {
+    const out = [];
+    const { openHour, closeHour, slotMinutes, minLeadHours } = C.business;
+    const minTime = Date.now() + minLeadHours * 3600e3;
+    for (let t = openHour * 60; t <= closeHour * 60; t += slotMinutes) {
+      const d = new Date(date); d.setHours(Math.floor(t / 60), t % 60, 0, 0);
+      out.push({ label: fmtHour(Math.floor(t / 60), t % 60), ok: d.getTime() >= minTime });
+    }
+    return out;
+  }
+
+  function renderDates() {
+    const days = [];
+    const now = new Date();
+    for (let i = 0; i <= C.business.maxDaysAhead; i++) {
+      const d = new Date(now); d.setDate(now.getDate() + i); d.setHours(0, 0, 0, 0);
+      if (C.business.closedWeekdays.includes(d.getDay())) continue;
+      if (!slotsFor(d).some(s => s.ok)) continue;
+      days.push(d);
+    }
+    if (!CO.date || !days.some(d => dateKey(d) === dateKey(CO.date))) CO.date = days[0];
+    $('#dateChips').innerHTML = days.map((d, i) => {
+      const lbl = i === 0 && dateKey(d) === dateKey(now) ? 'Hoy' : (dateKey(d) === dateKey(new Date(now.getTime() + 864e5)) ? 'Mañana' : DAYS[d.getDay()]);
+      return `<button class="chip date ${dateKey(d) === dateKey(CO.date) ? 'active' : ''}" data-k="${d.getTime()}"><small>${lbl}</small><b>${d.getDate()}</b><small>${MONTHS[d.getMonth()]}</small></button>`;
+    }).join('');
+    $$('#dateChips .chip').forEach(b => b.onclick = () => { CO.date = new Date(+b.dataset.k); CO.time = null; renderDates(); });
+    const slots = slotsFor(CO.date);
+    if (CO.time && !slots.find(s => s.label === CO.time && s.ok)) CO.time = null;
+    $('#timeChips').innerHTML = slots.map(s => `<button class="chip ${CO.time === s.label ? 'active' : ''}" ${s.ok ? '' : 'disabled'} data-t="${s.label}">${s.label}</button>`).join('');
+    $$('#timeChips .chip').forEach(b => b.onclick = () => { CO.time = b.dataset.t; renderDates(); });
+    renderSummary();
+  }
+
+  function isOpenNow() {
+    const n = new Date(), h = n.getHours() + n.getMinutes() / 60;
+    return !C.business.closedWeekdays.includes(n.getDay()) && h >= C.business.openHour && h < C.business.closeHour;
+  }
+  function renderAsapNote() {
+    const { openHour, closeHour } = C.business;
+    $('#asapNote').innerHTML = isOpenNow()
+      ? `🟢 Estamos atendiendo. Preparamos tu pedido apenas lo confirmemos por WhatsApp.`
+      : `🌙 Ahora estamos fuera de horario (${fmtHour(openHour, 0)} – ${fmtHour(closeHour, 0)}). Te recomendamos <b>programar</b> tu pedido.`;
+  }
+  segInit('#whenSeg', v => {
+    CO.when = v;
+    $('#scheduleBlock').classList.toggle('hidden', v !== 'programado');
+    $('#asapNote').classList.toggle('hidden', v !== 'asap');
+    if (v === 'programado') renderDates(); else renderSummary();
+  });
+
+  /* ---------------- Pago ---------------- */
+  $('#payChips').innerHTML = C.business.paymentMethods.map(p => `<button class="chip" data-p="${p}">${p}</button>`).join('');
+  $$('#payChips .chip').forEach(b => b.onclick = () => { CO.payment = b.dataset.p; $$('#payChips .chip').forEach(x => x.classList.toggle('active', x === b)); renderSummary(); });
+
+  /* =========================================================
+     RESUMEN + WHATSAPP
+     ========================================================= */
+  function whenText() {
+    if (CO.when === 'asap') return 'Lo antes posible';
+    if (!CO.date || !CO.time) return null;
+    const d = CO.date;
+    return `${['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'][d.getDay()]} ${d.getDate()} de ${MONTHS[d.getMonth()]} · ${CO.time}`;
+  }
+
+  function renderSummary() {
+    const p = productsTotal(), f = deliveryFee();
+    $('#sumProducts').textContent = money(p);
+    $('#sumDelivery').textContent = CO.delivery === 'recoger' ? 'Gratis (recoges)' : (f == null ? (CO.latlng ? 'Fuera de zona' : 'Ubícate en el mapa') : money(f));
+    $('#sumTotal').textContent = money(p + (f || 0));
+    $('#floatTotal').textContent = money(p + (f || 0));
+    const meta = [];
+    if (CO.delivery === 'domicilio' && CO.zone) meta.push(`🛵 ${CO.zone.name} · ${CO.km.toFixed(1)} km`);
+    if (CO.delivery === 'recoger') meta.push('🏠 Recoges en el punto');
+    const w = whenText(); if (w) meta.push('🗓️ ' + w);
+    if (CO.payment) meta.push('💳 ' + CO.payment);
+    $('#sumMeta').innerHTML = meta.map(m => `<span>${m}</span>`).join('');
+  }
+
+  function validate() {
+    const errs = [];
+    $$('.field').forEach(f => f.classList.remove('error'));
+    const mark = id => $('#' + id).closest('.field').classList.add('error');
+    if (!cart.length) errs.push('Agrega al menos una caja de deditos.');
+    if (CO.delivery === 'domicilio') {
+      if (!CO.latlng) errs.push('Ubica tu dirección en el mapa.');
+      else if (!CO.zone) errs.push('Tu dirección está fuera de la zona de cobertura.');
+      if (!$('#address').value.trim()) { errs.push('Escribe tu dirección exacta.'); mark('address'); }
+    }
+    if (CO.when === 'programado' && (!CO.date || !CO.time)) errs.push('Escoge el día y la hora de entrega.');
+    if (!$('#custName').value.trim()) { errs.push('Escribe tu nombre.'); mark('custName'); }
+    if ($('#custPhone').value.replace(/\D/g, '').length < 7) { errs.push('Escribe un celular válido.'); mark('custPhone'); }
+    if (!CO.payment) errs.push('Escoge un método de pago.');
+    $('#formErrors').innerHTML = errs.length ? `<b>Antes de enviar:</b><ul>${errs.map(e => `<li>${e}</li>`).join('')}</ul>` : '';
+    return !errs.length;
+  }
+
+  function buildMessage() {
+    const id = 'DC-' + Date.now().toString().slice(-5);
+    const L = [];
+    L.push(`*🥢 NUEVO PEDIDO · ${C.business.name}*`);
+    L.push(`Pedido #${id}`, '');
+    L.push('*Productos:*');
+    cart.forEach(i => {
+      L.push(`• ${i.count} × ${i.title} — ${money(i.unit * i.count)}`);
+      if (i.detail) L.push(`   Sabores: ${i.detail}`);
+    });
+    L.push('');
+    const p = productsTotal(), f = deliveryFee() || 0;
+    L.push(`Subtotal: ${money(p)}`);
+    if (CO.delivery === 'domicilio') L.push(`Domicilio (${CO.zone.name} · ${CO.km.toFixed(1)} km): ${money(f)}`);
+    L.push(`*TOTAL: ${money(p + f)}*`, '');
+    if (CO.delivery === 'domicilio') {
+      L.push('*Entrega:* 🛵 Domicilio');
+      L.push(`📍 ${$('#address').value.trim()}${$('#barrio').value.trim() ? ', ' + $('#barrio').value.trim() : ''}`);
+      if ($('#addressRef').value.trim()) L.push(`🏢 ${$('#addressRef').value.trim()}`);
+      L.push(`🗺️ https://maps.google.com/?q=${CO.latlng.lat.toFixed(6)},${CO.latlng.lng.toFixed(6)}`);
+    } else L.push('*Entrega:* 🏠 Recoge en el punto');
+    L.push(`🗓️ *Para:* ${whenText()}`);
+    L.push(`💳 *Pago:* ${CO.payment}`, '');
+    L.push(`🙋 ${$('#custName').value.trim()} · ${$('#custPhone').value.trim()}`);
+    if ($('#notes').value.trim()) L.push(`📝 ${$('#notes').value.trim()}`);
+    return L.join('\n');
+  }
+
+  $('#sendWhatsApp').onclick = () => {
+    if (!validate()) { $('#formErrors').scrollIntoView({ block: 'center' }); return; }
+    localStorage.setItem(LS_CUST, JSON.stringify({ name: $('#custName').value, phone: $('#custPhone').value, address: $('#address').value, barrio: $('#barrio').value, ref: $('#addressRef').value, latlng: CO.latlng }));
+    const url = `https://wa.me/${C.business.whatsappNumber}?text=${encodeURIComponent(buildMessage())}`;
+    window.open(url, '_blank');
+    confetti();
+    toast('¡Abriendo WhatsApp! 💬 Solo dale enviar');
+  };
+
+  /* =========================================================
+     Utilidades UI
+     ========================================================= */
+  function segInit(sel, cb) {
+    $$(sel + ' button').forEach(b => b.onclick = () => {
+      $$(sel + ' button').forEach(x => x.classList.toggle('active', x === b));
+      cb(b.dataset.v);
+    });
+  }
+  let toastT;
+  function toast(msg) {
+    const t = $('#toast'); t.textContent = msg; t.classList.add('show');
+    clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2600);
+  }
+  function confetti() {
+    const cv = $('#confetti'), ctx = cv.getContext('2d');
+    cv.width = innerWidth; cv.height = innerHeight;
+    const cols = ['#F37A1F', '#F5B841', '#fde68a', '#7A3E12', '#22c55e', '#fff'];
+    const ps = Array.from({ length: 120 }, () => ({ x: innerWidth / 2, y: innerHeight * .4, vx: (Math.random() - .5) * 16, vy: Math.random() * -14 - 4, r: Math.random() * 6 + 3, c: cols[Math.random() * cols.length | 0], a: Math.random() * 6, w: Math.random() > .5 }));
+    let f = 0;
+    (function loop() {
+      ctx.clearRect(0, 0, cv.width, cv.height);
+      ps.forEach(p => { p.x += p.vx; p.y += p.vy; p.vy += .45; p.vx *= .99; p.a += .2; ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.a); ctx.fillStyle = p.c; p.w ? ctx.fillRect(-p.r, -p.r / 3, p.r * 2.4, p.r / 1.3) : (ctx.beginPath(), ctx.arc(0, 0, p.r / 1.5, 0, 7), ctx.fill()); ctx.restore(); });
+      if (++f < 110) requestAnimationFrame(loop); else ctx.clearRect(0, 0, cv.width, cv.height);
+    })();
+  }
+
+  // Barras flotantes en móvil (mbar dentro de #armar, floatBar fuera de #armar y #pedido)
+  let checkoutVisible = false, builderVisible = false;
+  new IntersectionObserver(es => { checkoutVisible = es[0].isIntersecting; updateFloat(); }, { threshold: .05 }).observe($('#pedido'));
+  new IntersectionObserver(es => { builderVisible = es[0].isIntersecting; updateMbar(); updateFloat(); }, { threshold: .08 }).observe($('#armar'));
+  function updateMbar() {
+    const show = builderVisible && window.innerWidth <= 960;
+    $('#mbar').classList.toggle('hidden', !show);
+    if (!show) return;
+    $('#mbarTotal').textContent = money(builderTotal());
+    const isLast = B.step === STEPS.length - 1;
+    $('#mbarBtn').textContent = isLast ? 'Agregar al pedido 🛒' : 'Siguiente →';
+    $('#mbarBtn').disabled = isLast ? !(stepValid(2) && stepValid(3)) : false;
+  }
+  function updateFloat() {
+    const mbarOpen = builderVisible && window.innerWidth <= 960;
+    $('#floatBar').classList.toggle('hidden', !cart.length || checkoutVisible || mbarOpen || window.innerWidth > 960);
+  }
+  window.addEventListener('resize', () => { updateMbar(); updateFloat(); });
+
+  // Cliente frecuente: recuperar datos
+  function restoreCustomer() {
+    const c = JSON.parse(localStorage.getItem(LS_CUST) || 'null');
+    if (!c) return;
+    $('#custName').value = c.name || ''; $('#custPhone').value = c.phone || '';
+    $('#address').value = c.address || ''; $('#barrio').value = c.barrio || ''; $('#addressRef').value = c.ref || '';
+    if (c.address) CO.addrTouched = true;
+    if (c.barrio) $('#barrio').dataset.touched = 1;
+    if (c.latlng && map) setHome(c.latlng, false);
+  }
+
+  $('#igLink').href = `https://instagram.com/${C.business.instagram}`;
+  $('#igLink').textContent = '@' + C.business.instagram;
+
+  /* ---------------- Init ---------------- */
+  renderSizes();
+  renderCalc();
+  renderBuilder();
+  renderTips('freir');
+  initMap();
+  renderDelivery();
+  renderAsapNote();
+  renderCart();
+  restoreCustomer();
+})();

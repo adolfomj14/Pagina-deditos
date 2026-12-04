@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Deditos Cali · Relleno de punta a punta</title>
+  <meta name="description" content="Pide deditos rellenos fritos o congelados en Cali. Arma tu caja, combina sabores, calcula tu domicilio y pide por WhatsApp." />
+  <meta name="theme-color" content="#F37A1F" />
+  <link rel="icon" href="assets/logo.jpg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- ============ HEADER ============ -->
+  <header class="topbar" id="topbar">
+    <a href="#inicio" class="brand">
+      <img src="assets/logo.jpg" alt="Logo Deditos Cali" />
+      <span>Deditos <b>Cali</b></span>
+    </a>
+    <nav class="nav">
+      <a href="#tamanos">Tamaños</a>
+      <a href="#armar">Arma tu caja</a>
+      <a href="#tips">Tips</a>
+      <a href="#pedido">Domicilio</a>
+    </nav>
+    <button class="cart-btn" id="cartBtn" aria-label="Ver pedido">
+      <span>🛒</span><span class="cart-count" id="cartCount">0</span>
+    </button>
+  </header>
+
+  <!-- ============ HERO ============ -->
+  <section class="hero" id="inicio">
+    <div class="hero-bg" style="background-image:url('assets/hero-real.jpg')"></div>
+    <div class="hero-content">
+      <span class="pill">🔥 Fritos · ❄️ Congelados · 📍 Cali</span>
+      <h1>Deditos con relleno <span class="hl">de punta a punta</span></h1>
+      <p>Arma tu caja a tu gusto: escoge tamaño, combina hasta 4 sabores, agrégale salsas y mira cuánto te cuesta con domicilio incluido. Te llega el pedido listo por WhatsApp.</p>
+      <div class="hero-cta">
+        <a href="#armar" class="btn btn-primary btn-lg">Armar mi caja 🥢</a>
+        <a href="#calculadora" class="btn btn-ghost btn-lg">¿Cuántos necesito?</a>
+      </div>
+      <ul class="hero-steps">
+        <li><b>1</b> Escoge</li>
+        <li><b>2</b> Ubícate en el mapa</li>
+        <li><b>3</b> Programa la entrega</li>
+        <li><b>4</b> Envía por WhatsApp</li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- ============ TAMAÑOS ============ -->
+  <section class="section" id="tamanos">
+    <div class="section-head">
+      <span class="eyebrow">Escoge el tamaño de tus deditos</span>
+      <h2>¿Qué tan grandes son?</h2>
+      <p>Los dos tamaños tienen relleno de punta a punta. Aquí los ves en <b>tamaño real aproximado</b> 📏</p>
+    </div>
+
+    <div class="size-compare">
+      <div class="ruler-stage" id="rulerStage">
+        <div class="ruler" id="ruler"></div>
+        <div class="size-figures" id="sizeFigures"></div>
+        <p class="ruler-note">Pon tu dedo al lado para comparar 👆</p>
+      </div>
+      <div class="size-controls">
+        <div class="size-cards" id="sizeInfoCards"></div>
+      </div>
+    </div>
+
+    <!-- Calculadora -->
+    <div class="calc card" id="calculadora">
+      <div class="calc-left">
+        <h3>🧮 Calculadora de antojo</h3>
+        <p>¿Para cuántas personas es?</p>
+        <div class="people-display"><span id="peopleCount">6</span> <small>personas</small></div>
+        <input type="range" min="1" max="60" value="6" id="peopleRange" />
+        <div class="seg" id="occasionSeg">
+          <button data-v="algo" class="active">☕ Algo / onces</button>
+          <button data-v="fiesta">🎉 Fiesta / evento</button>
+          <button data-v="hambre">😋 Mucha hambre</button>
+        </div>
+      </div>
+      <div class="calc-right" id="calcResult"></div>
+    </div>
+  </section>
+
+  <!-- ============ CONSTRUCTOR ============ -->
+  <section class="section section-dark" id="armar">
+    <div class="section-head light">
+      <span class="eyebrow">Paso a paso</span>
+      <h2>Arma tu caja</h2>
+      <p>Mira el precio en tiempo real mientras eliges.</p>
+    </div>
+
+    <div class="builder">
+      <div class="builder-main">
+        <ol class="stepper" id="stepper"></ol>
+        <div class="step-panel" id="stepPanel"></div>
+        <div class="step-nav">
+          <button class="btn btn-ghost-light" id="prevStep">← Atrás</button>
+          <button class="btn btn-primary" id="nextStep">Siguiente →</button>
+        </div>
+      </div>
+
+      <aside class="builder-preview">
+        <div class="preview-card">
+          <div class="preview-photo" id="previewPhoto"></div>
+          <div class="preview-dedito" id="previewDedito"></div>
+          <div class="preview-box" id="previewBox"></div>
+          <div class="preview-summary" id="previewSummary"></div>
+          <div class="preview-total">
+            <span>Total de esta caja</span>
+            <strong id="previewTotal">$0</strong>
+          </div>
+          <button class="btn btn-primary btn-block btn-lg" id="addToCart">Agregar al pedido 🛒</button>
+        </div>
+      </aside>
+    </div>
+  </section>
+
+  <!-- ============ TIPS ============ -->
+  <section class="section" id="tips">
+    <div class="section-head">
+      <span class="eyebrow">¿Pediste congelados?</span>
+      <h2>Tips para que queden perfectos</h2>
+    </div>
+    <div class="seg seg-center" id="tipsSeg">
+      <button data-v="freir" class="active">🍳 En aceite (recomendado)</button>
+      <button data-v="airfryer">💨 En Air Fryer</button>
+    </div>
+    <div class="tips-grid" id="tipsContent"></div>
+  </section>
+
+  <!-- ============ PEDIDO / CHECKOUT ============ -->
+  <section class="section section-cream" id="pedido">
+    <div class="section-head">
+      <span class="eyebrow">Último paso</span>
+      <h2>Tu pedido y domicilio</h2>
+      <p>Ubícate en el mapa de Cali y te calculamos el domicilio al instante.</p>
+    </div>
+
+    <div class="checkout">
+      <div class="checkout-main">
+
+        <!-- Carrito -->
+        <div class="card">
+          <h3 class="card-title">🛒 Tu pedido</h3>
+          <div id="cartList" class="cart-list"></div>
+        </div>
+
+        <!-- Entrega -->
+        <div class="card">
+          <h3 class="card-title">🚚 ¿Cómo lo recibes?</h3>
+          <div class="seg" id="deliverySeg">
+            <button data-v="domicilio" class="active">🛵 Domicilio</button>
+            <button data-v="recoger">🏠 Recoger en el punto</button>
+          </div>
+
+          <div id="deliveryBlock">
+            <div class="map-search">
+              <input type="text" id="addrSearch" placeholder="Busca tu dirección o barrio (ej: Cra 66 # 9-50, El Limonar)" autocomplete="off" />
+              <button class="btn btn-primary" id="addrSearchBtn">Buscar</button>
+              <button class="btn btn-ghost" id="geoBtn" title="Usar mi ubicación">📍</button>
+              <ul class="search-results" id="searchResults"></ul>
+            </div>
+            <div class="map-wrap">
+              <div id="map"></div>
+              <div class="map-hint" id="mapHint">👆 Toca el mapa o arrastra el pin hasta tu casa</div>
+            </div>
+            <div class="zones-legend" id="zonesLegend"></div>
+            <div class="delivery-result" id="deliveryResult"></div>
+
+            <div class="grid-2">
+              <label class="field"><span>Dirección exacta *</span><input type="text" id="address" placeholder="Calle / Carrera # - " /></label>
+              <label class="field"><span>Barrio</span><input type="text" id="barrio" placeholder="Barrio" /></label>
+              <label class="field span-2"><span>Apto / casa / indicaciones</span><input type="text" id="addressRef" placeholder="Torre 3 apto 502, portería, casa esquinera..." /></label>
+            </div>
+          </div>
+
+          <div id="pickupBlock" class="pickup-block hidden"></div>
+        </div>
+
+        <!-- Cuándo -->
+        <div class="card">
+          <h3 class="card-title">🗓️ ¿Para cuándo?</h3>
+          <div class="seg" id="whenSeg">
+            <button data-v="asap" class="active">⚡ Lo antes posible</button>
+            <button data-v="programado">📅 Programar fecha y hora</button>
+          </div>
+          <div id="asapNote" class="note"></div>
+          <div id="scheduleBlock" class="hidden">
+            <p class="mini-label">Día</p>
+            <div class="chips-scroll" id="dateChips"></div>
+            <p class="mini-label">Hora de entrega</p>
+            <div class="chips-wrap" id="timeChips"></div>
+          </div>
+        </div>
+
+        <!-- Datos -->
+        <div class="card">
+          <h3 class="card-title">🙋 Tus datos</h3>
+          <div class="grid-2">
+            <label class="field"><span>Nombre *</span><input type="text" id="custName" placeholder="¿A nombre de quién?" /></label>
+            <label class="field"><span>Celular *</span><input type="tel" id="custPhone" placeholder="300 123 4567" /></label>
+          </div>
+          <p class="mini-label">Método de pago</p>
+          <div class="chips-wrap" id="payChips"></div>
+          <label class="field"><span>Notas del pedido</span><textarea id="notes" rows="2" placeholder="Ej: es un regalo, timbre dañado, llamar al llegar..."></textarea></label>
+        </div>
+      </div>
+
+      <!-- Resumen -->
+      <aside class="checkout-summary">
+        <div class="card summary-card">
+          <h3 class="card-title">🧾 Resumen</h3>
+          <div class="sum-row"><span>Productos</span><b id="sumProducts">$0</b></div>
+          <div class="sum-row"><span>Domicilio</span><b id="sumDelivery">—</b></div>
+          <div class="sum-row total"><span>Total</span><b id="sumTotal">$0</b></div>
+          <div class="sum-meta" id="sumMeta"></div>
+          <div class="form-errors" id="formErrors"></div>
+          <button class="btn btn-whatsapp btn-block btn-lg" id="sendWhatsApp">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M17.5 14.4c-.3-.1-1.7-.8-2-.9-.3-.1-.5-.1-.7.1-.2.3-.8.9-.9 1.1-.2.2-.3.2-.6.1-.3-.1-1.2-.5-2.3-1.4-.9-.8-1.4-1.7-1.6-2-.2-.3 0-.5.1-.6l.4-.5c.2-.2.2-.3.3-.5.1-.2 0-.4 0-.5l-.9-2.2c-.2-.6-.5-.5-.7-.5h-.6c-.2 0-.5.1-.8.4-.3.3-1 1-1 2.4s1 2.8 1.2 3c.1.2 2 3.1 4.9 4.3.7.3 1.2.5 1.6.6.7.2 1.3.2 1.8.1.6-.1 1.7-.7 1.9-1.4.2-.7.2-1.2.2-1.4-.1-.1-.3-.2-.6-.3zM12 21.8c-1.8 0-3.5-.5-5-1.4l-.4-.2-3.7 1 1-3.6-.2-.4C2.7 15.6 2.2 13.8 2.2 12 2.2 6.6 6.6 2.2 12 2.2c2.6 0 5.1 1 6.9 2.9 1.8 1.8 2.9 4.3 2.9 6.9 0 5.4-4.4 9.8-9.8 9.8zM20.5 3.5C18.2 1.2 15.2 0 12 0 5.4 0 0 5.4 0 12c0 2.1.6 4.2 1.6 6L0 24l6.2-1.6c1.8 1 3.8 1.5 5.8 1.5 6.6 0 12-5.4 12-12 0-3.2-1.3-6.2-3.5-8.4z"/></svg>
+            Enviar pedido por WhatsApp
+          </button>
+          <p class="fine">Al enviar se abrirá WhatsApp con tu pedido listo. Te confirmamos disponibilidad y pago por ese medio.</p>
+        </div>
+      </aside>
+    </div>
+  </section>
+
+  <footer class="footer">
+    <img src="assets/logo.jpg" alt="Deditos Cali" />
+    <p><b>Deditos Cali</b> · Relleno de punta a punta</p>
+    <p class="fine">Precios sujetos a cambios sin previo aviso. El domicilio se calcula según tu zona.</p>
+    <a id="igLink" target="_blank" rel="noopener">Instagram</a>
+  </footer>
+
+  <!-- Barra flotante móvil -->
+  <a href="#pedido" class="float-bar hidden" id="floatBar">
+    <span>🛒 <b id="floatCount">0</b> productos</span>
+    <span>Ver pedido · <b id="floatTotal">$0</b> →</span>
+  </a>
+
+  <!-- Barra de acción del constructor (celular) -->
+  <div class="mbar hidden" id="mbar">
+    <div class="mbar-info"><small id="mbarLabel">Total de esta caja</small><b id="mbarTotal">$0</b></div>
+    <button class="btn btn-primary" id="mbarBtn">Siguiente →</button>
+  </div>
+
+  <div class="toast" id="toast"></div>
+  <canvas id="confetti"></canvas>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
