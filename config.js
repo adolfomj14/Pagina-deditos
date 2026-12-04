@@ -23,7 +23,7 @@ window.DEDITOS_CONFIG = {
     minLeadHours: 2,      // mínimo de horas de anticipación para un pedido programado
     maxDaysAhead: 15,
     closedWeekdays: [],   // 0 = domingo, 1 = lunes ... ej. [0] para no atender domingos
-    paymentMethods: ["Nequi", "Daviplata", "Transferencia Bancolombia", "Efectivo contra entrega"] // [PENDIENTE]
+    paymentMethods: ["Nequi", "Daviplata", "Transferencia Bancolombia", "Efectivo contra entrega", "Breb"] // [PENDIENTE]
   },
 
   // Mapa: pega aquí tu API key gratuita de Geoapify (si está vacía usa mapa estándar sin key)

@@ -255,10 +255,30 @@ input[type=range] { width: 100%; accent-color: var(--orange); margin: 1rem 0; he
 .tip p { margin: 0; color: var(--text); font-size: .93rem; line-height: 1.5; }
 .tip-warning { grid-column: 1 / -1; background: #fff3e0; border: 2px dashed var(--orange); border-radius: var(--radius); padding: 1rem 1.3rem; color: var(--brown); font-weight: 500; }
 
-/* ---------- Checkout ---------- */
+/* ---------- Checkout por pasos ---------- */
+.co-stepper { list-style: none; padding: 0; margin: 0 auto 1.4rem; max-width: 780px; display: grid; grid-template-columns: repeat(4, 1fr); gap: .45rem; }
+.co-stepper li { background: #fff; border: 2px solid #eadbcb; border-radius: 14px; padding: .5rem .4rem; text-align: center; font-size: .78rem; font-weight: 600; color: var(--muted); cursor: pointer; transition: .15s; }
+.co-stepper li b { display: block; font-family: var(--font-title); font-size: .95rem; color: var(--brown); }
+.co-stepper li.done { border-color: #bbf7d0; background: #f0fdf4; color: #166534; }
+.co-stepper li.done b { color: #166534; }
+.co-stepper li.current { border-color: var(--orange); background: #fff8f1; color: var(--brown-d); box-shadow: 0 4px 12px rgba(243, 122, 31, .18); }
+.co-stepper li.current b { color: var(--orange-d); }
+.co-step { display: none; min-width: 0; }
+.co-step.active { display: block; animation: fadeUp .25s; }
+.co-nav { display: flex; justify-content: space-between; gap: .8rem; }
+.co-nav .btn { flex: 1; }
+.sub-muted { margin: 0 0 .8rem; font-size: .88rem; color: var(--muted); }
+.when-grid { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; margin-bottom: .9rem; }
+.when-opt { border: 2px solid #eadbcb; background: var(--cream); border-radius: 16px; padding: .9rem; text-align: left; display: flex; flex-direction: column; gap: .3rem; transition: .15s; color: var(--brown-d); }
+.when-opt b { font-family: var(--font-title); font-size: 1.05rem; }
+.when-opt small { font-size: .78rem; color: var(--muted); line-height: 1.35; }
+.when-opt.active { border-color: var(--orange); background: #fff; box-shadow: 0 0 0 3px rgba(243, 122, 31, .18); }
+.when-opt.active b { color: var(--orange-d); }
+
 .checkout { display: grid; grid-template-columns: 1.6fr 1fr; gap: 1.6rem; max-width: 1200px; margin: 0 auto; align-items: start; }
-.checkout-main { display: flex; flex-direction: column; gap: 1.4rem; }
-.checkout-summary { position: sticky; top: 90px; }
+.checkout-main { display: flex; flex-direction: column; gap: 1.2rem; min-width: 0; }
+.checkout-summary { position: sticky; top: 90px; min-width: 0; }
+.card { min-width: 0; }
 .cart-list { display: flex; flex-direction: column; gap: .8rem; }
 .cart-empty { text-align: center; padding: 1.5rem; color: var(--muted); }
 .cart-empty .e { font-size: 3rem; }
@@ -300,7 +320,7 @@ input:focus, textarea:focus { outline: none; border-color: var(--orange); }
 .field { display: flex; flex-direction: column; gap: .3rem; font-size: .85rem; font-weight: 500; color: var(--brown); margin-bottom: .2rem; }
 .pickup-block { background: var(--cream); padding: 1rem; border-radius: 14px; }
 .mini-label { font-size: .85rem; font-weight: 600; color: var(--brown); margin: 1rem 0 .5rem; }
-.chips-scroll { display: flex; gap: .5rem; overflow-x: auto; padding-bottom: .4rem; scrollbar-width: thin; }
+.chips-scroll { display: flex; gap: .5rem; overflow-x: auto; padding-bottom: .4rem; scrollbar-width: thin; max-width: 100%; min-width: 0; -webkit-overflow-scrolling: touch; }
 .chips-wrap { display: flex; flex-wrap: wrap; gap: .5rem; }
 .chip { border: 2px solid #ecd9c5; background: #fff; padding: .55rem .9rem; border-radius: 14px; font-weight: 600; font-size: .85rem; color: var(--brown); transition: .15s; white-space: nowrap; }
 .chip:hover { border-color: var(--orange); }
@@ -309,7 +329,19 @@ input:focus, textarea:focus { outline: none; border-color: var(--orange); }
 .chip.date { display: flex; flex-direction: column; align-items: center; min-width: 68px; line-height: 1.2; }
 .chip.date small { font-weight: 500; font-size: .7rem; opacity: .8; text-transform: uppercase; }
 .chip.date b { font-size: 1.2rem; font-family: var(--font-title); }
-.note { background: var(--cream); padding: .8rem 1rem; border-radius: 14px; font-size: .88rem; color: var(--brown); }
+.note { background: #fff8eb; border: 1.5px dashed var(--orange); padding: .85rem 1rem; border-radius: 14px; font-size: .86rem; color: var(--brown-d); line-height: 1.45; }
+.asap-alert b { color: #b45309; }
+.asap-alert p { margin: .35rem 0 .7rem; }
+.asap-check { display: flex; align-items: flex-start; gap: .6rem; background: #fff; border: 1.5px solid #f3c89a; border-radius: 12px; padding: .65rem .75rem; cursor: pointer; font-weight: 600; font-size: .84rem; color: var(--brown-d); }
+.asap-check input { width: 20px; height: 20px; accent-color: var(--orange); margin-top: 1px; flex-shrink: 0; }
+
+/* ---------- Modal agregado al carrito ---------- */
+.modal-backdrop { position: fixed; inset: 0; z-index: 2500; background: rgba(20, 14, 10, .65); backdrop-filter: blur(4px); display: grid; place-items: center; padding: 1rem; }
+.modal-card { background: #fff; border-radius: 24px; max-width: 390px; width: 100%; padding: 1.6rem 1.4rem; text-align: center; box-shadow: var(--shadow-lg); animation: fadeUp .25s; }
+.modal-emoji { font-size: 2.8rem; margin-bottom: .3rem; }
+.modal-card h3 { font-size: 1.55rem; color: var(--brown-d); margin-bottom: .4rem; }
+.modal-card p { margin: 0 0 1.2rem; color: var(--muted); font-size: .92rem; }
+.modal-actions { display: flex; flex-direction: column; gap: .6rem; }
 .sum-row { display: flex; justify-content: space-between; padding: .55rem 0; border-bottom: 1px dashed #eedccb; }
 .sum-row.total { border: 0; font-size: 1.3rem; padding-top: 1rem; }
 .sum-row.total b { font-family: var(--font-title); font-size: 2rem; color: var(--orange-d); }
@@ -376,4 +408,6 @@ input:focus, textarea:focus { outline: none; border-color: var(--orange); }
   .map-search .btn { flex: 1; }
   .delivery-result { flex-wrap: wrap; }
   .delivery-result .big { margin-left: 0; }
+  .when-grid { grid-template-columns: 1fr; }
+  .co-stepper li span { font-size: .7rem; }
 }

@@ -160,23 +160,25 @@
   <!-- ============ VENTANA 4: PEDIDO / CHECKOUT ============ -->
   <section class="section section-cream view" id="pedido" data-view="pedido">
     <div class="section-head">
-      <span class="layer-pill">Capa 4 de 4 · Domicilio y envío</span>
+      <span class="layer-pill">Domicilio y envío</span>
       <h2>Tu pedido y domicilio</h2>
-      <p>Ubícate en el mapa de Cali y envía tu pedido.</p>
+      <p>Completa los 4 pasos para enviar tu pedido.</p>
     </div>
+
+    <ol class="co-stepper" id="coStepper"></ol>
 
     <div class="checkout">
       <div class="checkout-main">
 
-        <!-- Carrito -->
-        <div class="card">
-          <h3 class="card-title">🛒 Tu pedido</h3>
+        <!-- Paso 1: Carrito -->
+        <div class="card co-step active" data-co="0">
+          <h3 class="card-title">1. Tu carrito</h3>
           <div id="cartList" class="cart-list"></div>
         </div>
 
-        <!-- Entrega -->
-        <div class="card">
-          <h3 class="card-title">🚚 ¿Cómo lo recibes?</h3>
+        <!-- Paso 2: Entrega -->
+        <div class="card co-step" data-co="1">
+          <h3 class="card-title">2. ¿Dónde te lo llevamos?</h3>
           <div class="seg" id="deliverySeg">
             <button data-v="domicilio" class="active">🛵 Domicilio</button>
             <button data-v="recoger">🏠 Recoger en el punto</button>
@@ -206,14 +208,21 @@
           <div id="pickupBlock" class="pickup-block hidden"></div>
         </div>
 
-        <!-- Cuándo -->
-        <div class="card">
-          <h3 class="card-title">🗓️ ¿Para cuándo?</h3>
-          <div class="seg" id="whenSeg">
-            <button data-v="asap" class="active">⚡ Entrega inmediata</button>
-            <button data-v="programado">📅 Programar fecha y hora</button>
+        <!-- Paso 3: Cuándo -->
+        <div class="card co-step" data-co="2">
+          <h3 class="card-title">3. ¿Para cuándo lo quieres? *</h3>
+          <p class="sub-muted">Elige una opción para continuar:</p>
+          <div class="when-grid" id="whenSeg">
+            <button type="button" class="when-opt" data-v="asap">
+              <b>⚡ Entrega inmediata</b>
+              <small>Solo aplica si te confirmamos disponibilidad y tiempo por WhatsApp.</small>
+            </button>
+            <button type="button" class="when-opt" data-v="programado">
+              <b>📅 Programar fecha y hora</b>
+              <small>Asegura tu pedido para hoy más tarde u otro día.</small>
+            </button>
           </div>
-          <div id="asapNote" class="note"></div>
+          <div id="asapNote" class="note hidden"></div>
           <div id="scheduleBlock" class="hidden">
             <p class="mini-label">Día</p>
             <div class="chips-scroll" id="dateChips"></div>
@@ -222,16 +231,21 @@
           </div>
         </div>
 
-        <!-- Datos -->
-        <div class="card">
-          <h3 class="card-title">🙋 Tus datos</h3>
+        <!-- Paso 4: Datos -->
+        <div class="card co-step" data-co="3">
+          <h3 class="card-title">4. Tus datos y pago</h3>
           <div class="grid-2">
             <label class="field"><span>Nombre *</span><input type="text" id="custName" placeholder="¿A nombre de quién?" /></label>
             <label class="field"><span>Celular *</span><input type="tel" id="custPhone" placeholder="300 123 4567" /></label>
           </div>
-          <p class="mini-label">Método de pago</p>
+          <p class="mini-label">Método de pago *</p>
           <div class="chips-wrap" id="payChips"></div>
           <label class="field"><span>Notas del pedido</span><textarea id="notes" rows="2" placeholder="Ej: es un regalo, timbre dañado, llamar al llegar..."></textarea></label>
+        </div>
+
+        <div class="co-nav" id="coNav">
+          <button type="button" class="btn btn-ghost" id="coPrev">← Atrás</button>
+          <button type="button" class="btn btn-primary" id="coNext">Continuar →</button>
         </div>
       </div>
 
@@ -271,6 +285,19 @@
   <div class="mbar hidden" id="mbar">
     <div class="mbar-info"><small id="mbarLabel">Total de esta caja</small><b id="mbarTotal">$0</b></div>
     <button class="btn btn-primary" id="mbarBtn">Siguiente →</button>
+  </div>
+
+  <!-- Modal al agregar al carrito -->
+  <div class="modal-backdrop hidden" id="addedModal" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-emoji">🎉</div>
+      <h3>¡Caja agregada!</h3>
+      <p id="addedSummary"></p>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-primary btn-block btn-lg" id="goToCartBtn">🛒 Ver carrito y pedir</button>
+        <button type="button" class="btn btn-ghost btn-block" id="keepShoppingBtn">🥢 Seguir comprando</button>
+      </div>
+    </div>
   </div>
 
   <div class="toast" id="toast"></div>
