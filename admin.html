@@ -4,6 +4,11 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Admin · Deditos Cali</title>
+  <meta name="theme-color" content="#F37A1F" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Deditos Admin" />
+  <link rel="manifest" href="admin-manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="assets/logo.jpg" />
   <link rel="icon" href="assets/logo.jpg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -126,7 +131,9 @@
     </a>
     <div class="top-actions hidden" id="topActions">
       <span class="live-pill"><i></i> En vivo</span>
-      <button class="btn btn-ghost" id="soundBtn">🔔 Sonido: ON</button>
+      <button class="btn btn-primary hidden" id="installBtn">📲 Instalar App</button>
+      <button class="btn btn-ghost" id="notifyBtn">🔔 Avisos</button>
+      <button class="btn btn-ghost" id="soundBtn">🔊 Sonido: ON</button>
       <button class="btn btn-ghost" id="refreshBtn">↻ Actualizar</button>
       <button class="btn btn-ghost" id="logoutBtn">Salir</button>
     </div>
@@ -164,7 +171,6 @@
         <div class="kpis" id="invKpis"></div>
         <div class="inv-toolbar">
           <div class="filters" id="invFilters" style="margin:0"></div>
-          <button class="btn btn-ghost" id="syncInvBtn">🔄 Sincronizar sabores del menú</button>
         </div>
         <div id="inventoryBody"></div>
       </div>

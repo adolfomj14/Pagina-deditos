@@ -172,6 +172,7 @@
         if (!orders.some(o => o.id === payload.new.id)) {
           orders.unshift(payload.new);
           playChime();
+          notifyNewOrder(payload.new);
           toast(`🔔 Nuevo pedido #${payload.new.order_code}`);
           render();
         }
@@ -473,7 +474,6 @@
   }
   $('#tabOrders').onclick = () => switchTab('orders');
   $('#tabInventory').onclick = () => switchTab('inventory');
-  $('#syncInvBtn').onclick = () => syncMenuFlavors(false);
 
   $('#loginForm').onsubmit = async e => {
     e.preventDefault();
@@ -487,9 +487,92 @@
   $('#refreshBtn').onclick = () => { loadOrders(); loadInventory(); };
   $('#soundBtn').onclick = () => {
     soundOn = !soundOn;
-    $('#soundBtn').textContent = soundOn ? '🔔 Sonido: ON' : '🔕 Sonido: OFF';
-    if (soundOn) { unlockAudio(); playChime(); toast('🔔 Sonido activado'); }
+    $('#soundBtn').textContent = soundOn ? '🔊 Sonido: ON' : '🔇 Sonido: OFF';
+    if (soundOn) { unlockAudio(); playChime(); toast('🔊 Sonido activado'); }
   };
+
+  // ---------------- PWA: Service Worker + Instalar App + Notificaciones ----------------
+  let swReg = null;
+  let deferredPrompt = null;
+  const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone;
+  const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
+
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('/sw.js').then(r => { swReg = r; }).catch(() => {});
+  }
+
+  window.addEventListener('beforeinstallprompt', e => {
+    e.preventDefault();
+    deferredPrompt = e;
+    if (!isStandalone) $('#installBtn').classList.remove('hidden');
+  });
+
+  if (isIOS && !isStandalone) {
+    $('#installBtn').classList.remove('hidden');
+  }
+
+  $('#installBtn').onclick = async () => {
+    if (deferredPrompt) {
+      deferredPrompt.prompt();
+      const { outcome } = await deferredPrompt.userChoice;
+      if (outcome === 'accepted') $('#installBtn').classList.add('hidden');
+      deferredPrompt = null;
+    } else if (isIOS) {
+      alert('En iPhone/iPad: toca el botón Compartir (cuadrado con flecha) en Safari y elige "Agregar a pantalla de inicio".');
+    }
+  };
+
+  function updateNotifyBtn() {
+    if (!('Notification' in window)) { $('#notifyBtn').classList.add('hidden'); return; }
+    const p = Notification.permission;
+    $('#notifyBtn').textContent = p === 'granted' ? '🔔 Avisos: ON' : (p === 'denied' ? '🔕 Avisos bloqueados' : '🔔 Activar avisos');
+  }
+
+  async function notifyNewOrder(order) {
+    if (!('Notification' in window) || Notification.permission !== 'granted') return;
+    const title = `🥢 Nuevo pedido #${order.order_code}`;
+    const body = `${order.customer_name} · ${money(order.total)} · ${order.when_text}`;
+    try {
+      if (swReg && swReg.showNotification) {
+        await swReg.showNotification(title, {
+          body,
+          icon: '/assets/logo.jpg',
+          badge: '/assets/logo.jpg',
+          tag: 'order-' + order.order_code,
+          renotify: true,
+          vibrate: [200, 100, 200]
+        });
+      } else {
+        new Notification(title, { body, icon: '/assets/logo.jpg' });
+      }
+    } catch (e) { /* fallback silencioso */ }
+  }
+
+  $('#notifyBtn').onclick = async () => {
+    if (!('Notification' in window)) return;
+    if (Notification.permission === 'denied') {
+      alert('Las notificaciones están bloqueadas en tu navegador. Actívalas en el ícono de candado junto a la dirección web.');
+      return;
+    }
+    const res = await Notification.requestPermission();
+    updateNotifyBtn();
+    if (res === 'granted') {
+      toast('✅ Avisos del sistema activados');
+      if (swReg && swReg.showNotification) {
+        swReg.showNotification('Deditos Admin listo 🥢', { body: 'Recibirás una alerta aquí cada vez que entre un pedido.', icon: '/assets/logo.jpg' });
+      }
+    }
+  };
+
+  // Mantener pantalla despierta en cocina/caja cuando el Admin está abierto
+  let wakeLock = null;
+  async function requestWakeLock() {
+    if (!('wakeLock' in navigator) || document.visibilityState !== 'visible') return;
+    try { wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {}
+  }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') requestWakeLock(); });
+  requestWakeLock();
+  updateNotifyBtn();
 
   checkAuth();
 })();

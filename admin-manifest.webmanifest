@@ -1,0 +1,25 @@
+{
+  "name": "Deditos Cali · Admin",
+  "short_name": "Deditos Admin",
+  "description": "Panel de pedidos e inventario en tiempo real para Deditos Cali.",
+  "start_url": "/admin.html",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#FFF6EC",
+  "theme_color": "#F37A1F",
+  "icons": [
+    {
+      "src": "/assets/logo.jpg",
+      "sizes": "192x192",
+      "type": "image/jpeg",
+      "purpose": "any"
+    },
+    {
+      "src": "/assets/logo.jpg",
+      "sizes": "512x512",
+      "type": "image/jpeg",
+      "purpose": "any"
+    }
+  ]
+}
