@@ -34,8 +34,9 @@ window.DEDITOS_CONFIG = {
   // Supabase (para guardar pedidos y verlos en admin.html)
   // Encuentra ambos datos en Supabase > Project Settings > API
   supabase: {
-    url: "https://thagfncmjmtwlimsccyv.supabase.co",     // [PENDIENTE] ej: "https://tuproyecto.supabase.co"
-    anonKey: "sb_publishable_Hj04YbmXKOZRocWw1lAdXg_qbShSqRa"  // [PENDIENTE] tu clave pública anon/publishable
+    url: "https://thagfncmjmtwlimsccyv.supabase.co",
+    anonKey: "sb_publishable_Hj04YbmXKOZRocWw1lAdXg_qbShSqRa",
+    pushPublicKey: "BHZGfE8lvIGQuif9A8kfjcEfCXso5ObpPiySyj37nqia2FnVyTea8nz2Yi-PM3RECcGKsdaaxDkItY00lMSeQbw"
   },
 
   // [PENDIENTE] Radios de domicilio desde tu cocina (en km) con su precio

@@ -124,6 +124,7 @@
     $('#topActions').classList.remove('hidden');
     await Promise.all([loadOrders(), loadInventory()]);
     await syncMenuFlavors(true);
+    syncPushSubscription();
     subscribeRealtime();
   }
 
@@ -498,7 +499,40 @@
   const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
 
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('/sw.js').then(r => { swReg = r; }).catch(() => {});
+    navigator.serviceWorker.register('/sw.js').then(r => {
+      swReg = r;
+      syncPushSubscription();
+    }).catch(() => {});
+  }
+
+  function urlBase64ToUint8Array(b64) {
+    const pad = '='.repeat((4 - b64.length % 4) % 4);
+    const raw = atob((b64 + pad).replace(/-/g, '+').replace(/_/g, '/'));
+    return Uint8Array.from([...raw].map(c => c.charCodeAt(0)));
+  }
+
+  async function syncPushSubscription() {
+    const pub = C.supabase && C.supabase.pushPublicKey;
+    if (!pub || !swReg || !('PushManager' in window) || Notification.permission !== 'granted') return;
+    try {
+      const { data: { session } } = await sb.auth.getSession();
+      if (!session) return;
+      let sub = await swReg.pushManager.getSubscription();
+      if (!sub) {
+        sub = await swReg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: urlBase64ToUint8Array(pub)
+        });
+      }
+      const json = sub.toJSON();
+      if (!json.endpoint || !json.keys) return;
+      await sb.from('push_subscriptions').upsert({
+        endpoint: json.endpoint,
+        p256dh: json.keys.p256dh,
+        auth: json.keys.auth,
+        user_id: session.user.id
+      }, { onConflict: 'endpoint' });
+    } catch (e) { /* push no disponible */ }
   }
 
   window.addEventListener('beforeinstallprompt', e => {
@@ -557,7 +591,8 @@
     const res = await Notification.requestPermission();
     updateNotifyBtn();
     if (res === 'granted') {
-      toast('✅ Avisos del sistema activados');
+      await syncPushSubscription();
+      toast('✅ Avisos del sistema activados (incluso con app cerrada)');
       if (swReg && swReg.showNotification) {
         swReg.showNotification('Deditos Admin listo 🥢', { body: 'Recibirás una alerta aquí cada vez que entre un pedido.', icon: '/assets/logo.jpg' });
       }

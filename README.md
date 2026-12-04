@@ -118,4 +118,14 @@ La carpeta ya incluye:
 4. **Publicar en Vercel:**
    - Entra a [vercel.com](https://vercel.com), importa tu repositorio de GitHub y haz clic en **Deploy** (no necesita comando de build, es estático).
    - Tu tienda quedará en `https://tu-proyecto.vercel.app` y tu panel en `https://tu-proyecto.vercel.app/admin.html`.
+5. **Notificaciones Push con la app Admin cerrada (opcional):**
+   - En Supabase → **Edge Functions → Secrets** agrega:
+     - `VAPID_PUBLIC_KEY` (la misma `pushPublicKey` de `config.js`)
+     - `VAPID_PRIVATE_KEY` (tu llave privada VAPID)
+     - `VAPID_SUBJECT` (`mailto:tu@correo.com`)
+   - Despliega la función [`supabase/functions/notify-order/index.ts`](supabase/functions/notify-order/index.ts) (desde Supabase CLI `supabase functions deploy notify-order --no-verify-jwt` o pegándola en el editor de Edge Functions en el panel de Supabase).
+   - En Supabase → **Database → Webhooks → Create a new hook**:
+     - Table: `orders` · Event: `INSERT` · Type: `Supabase Edge Functions` → `notify-order`.
+   - Abre `admin.html` en tu celular, instala la app y toca **🔔 Activar avisos** una sola vez.
+
 

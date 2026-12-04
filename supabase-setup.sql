@@ -77,10 +77,20 @@ values (1, 'ok')
 on conflict (id) do nothing;
 
 
--- 4. Row Level Security
+-- 4. Suscripciones Web Push para notificaciones con la app Admin cerrada
+create table if not exists public.push_subscriptions (
+  endpoint text primary key,
+  p256dh text not null,
+  auth text not null,
+  user_id uuid references auth.users(id) on delete cascade,
+  created_at timestamptz not null default now()
+);
+
+-- 5. Row Level Security
 alter table public.orders enable row level security;
 alter table public.inventory enable row level security;
 alter table public.keepalive enable row level security;
+alter table public.push_subscriptions enable row level security;
 
 -- Los clientes pueden crear pedidos
 drop policy if exists "clientes_insertan_pedidos" on public.orders;
@@ -143,6 +153,16 @@ create policy "keepalive_select"
   for select
   to anon, authenticated
   using (true);
+
+-- Solo el Admin autenticado gestiona sus suscripciones Push
+drop policy if exists "admin_push_subs" on public.push_subscriptions;
+
+create policy "admin_push_subs"
+  on public.push_subscriptions
+  for all
+  to authenticated
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);
 
 
 -- 5. Realtime: agrega las tablas solo si aún no están publicadas
