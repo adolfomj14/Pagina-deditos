@@ -117,7 +117,15 @@ create policy "admin_borra_pedidos"
   to authenticated
   using (true);
 
--- Acceso de usuarios autenticados al inventario
+-- Todos pueden ver stock disponible; solo el Admin autenticado puede editar inventario
+drop policy if exists "clientes_leen_inventario" on public.inventory;
+
+create policy "clientes_leen_inventario"
+  on public.inventory
+  for select
+  to anon, authenticated
+  using (true);
+
 drop policy if exists "admin_inventario" on public.inventory;
 
 create policy "admin_inventario"

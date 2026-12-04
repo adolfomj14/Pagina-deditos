@@ -15,6 +15,58 @@
   const B = { step: 0, mode: 'fritos', size: 'tradicional', line: 'clasicos', combo: 1, flavors: [], premium: null, boxQty: null, count: 1, addons: {} };
   let cart = JSON.parse(localStorage.getItem(LS_CART) || '[]');
   const CO = { delivery: 'domicilio', latlng: null, km: null, zone: null, when: 'asap', date: null, time: null, payment: null, addrTouched: false };
+  let stockMap = null; // { "tradicional:queso": 5, ... } cuando Supabase tiene inventario cargado
+
+  async function fetchInventory() {
+    const sb = C.supabase;
+    if (!sb || !sb.url || !sb.anonKey) return;
+    try {
+      const r = await fetch(`${sb.url.replace(/\/$/, '')}/rest/v1/inventory?select=id,stock_units`, {
+        headers: { 'apikey': sb.anonKey, 'Authorization': `Bearer ${sb.anonKey}` }
+      });
+      if (!r.ok) return;
+      const rows = await r.json();
+      if (Array.isArray(rows) && rows.some(x => (x.stock_units || 0) !== 0)) {
+        stockMap = {};
+        rows.forEach(x => { stockMap[x.id] = x.stock_units || 0; });
+        if (B.step === 2) renderStep();
+        renderAsapNote();
+      }
+    } catch (e) { /* sin conexión */ }
+  }
+
+  function stockFor(size, flavorId) {
+    if (!stockMap) return null;
+    const k = `${size}:${flavorId}`;
+    return Object.prototype.hasOwnProperty.call(stockMap, k) ? stockMap[k] : null;
+  }
+
+  function checkCartStock() {
+    if (!stockMap) return [];
+    const needed = {};
+    cart.forEach(it => {
+      if (it.type !== 'box' || !it.boxQty || !Array.isArray(it.flavors) || !it.flavors.length) return;
+      const units = it.boxQty * (it.count || 1);
+      const base = Math.floor(units / it.flavors.length);
+      let rem = units % it.flavors.length;
+      it.flavors.forEach(fid => {
+        const add = base + (rem > 0 ? 1 : 0);
+        if (rem > 0) rem--;
+        const k = `${it.size}:${fid}`;
+        needed[k] = (needed[k] || 0) + add;
+      });
+    });
+    const issues = [];
+    Object.entries(needed).forEach(([k, req]) => {
+      const avail = stockFor(...k.split(':'));
+      if (avail !== null && req > avail) {
+        const [sz, fid] = k.split(':');
+        const f = byId(C.classicFlavors, fid) || byId(C.premiumFlavors, fid);
+        issues.push({ key: k, name: (f && f.name) || fid, size: sz === 'mini' ? 'Mini' : 'Tradicional', req, avail: Math.max(0, avail) });
+      }
+    });
+    return issues;
+  }
 
   const STEPS = ['Preparación', 'Tamaño', 'Sabores', 'Cantidad', 'Extras'];
 
@@ -255,9 +307,13 @@
             : (n === 1 ? '✅ ¡Listo! Toca otro sabor si quieres cambiarlo.' : `✅ ¡Listo! Tu caja vendrá repartida en ${n} sabores.`)}</p>
           <div class="flavor-grid">${C.classicFlavors.map(f => {
             const idx = B.flavors.indexOf(f.id);
+            const st = stockFor(B.size, f.id);
+            const stTag = st !== null && st <= 15
+              ? `<span class="fstock ${st <= 0 ? 'out' : ''}">${st <= 0 ? 'Sin stock hoy' : `Quedan ${st}`}</span>`
+              : '';
             return `<button class="flavor-card ${idx >= 0 ? 'active' : ''}" data-v="${f.id}">
               <div class="fphoto" style="${f.photo ? `background-image:url('${f.photo}')` : `background:${f.color}`}">${f.photo ? '' : `<span>${f.emoji}</span>`}</div>
-              <span class="fname">${f.name}</span>
+              <span class="fname">${f.name}</span>${stTag}
               ${idx >= 0 ? `<span class="fbadge">${n > 1 ? idx + 1 : '✓'}</span>` : ''}
             </button>`;
           }).join('')}</div>`;
@@ -475,6 +531,7 @@
     }
     $$('#cartList [data-go]').forEach(el => el.onclick = e => { e.preventDefault(); showView(el.dataset.go); });
     renderSummary();
+    renderAsapNote();
     if (typeof updateFloat === 'function') updateFloat();
   }
   $('#cartBtn').onclick = () => showView('pedido');
@@ -678,6 +735,12 @@
   }
   function renderAsapNote() {
     const { openHour, closeHour } = C.business;
+    const issues = checkCartStock();
+    if (issues.length) {
+      const txt = issues.map(x => `<b>${x.name} (${x.size})</b>: pides ${x.req} y hay ${x.avail} listos`).join(', ');
+      $('#asapNote').innerHTML = `⚠️ Para <b>entrega inmediata</b> no alcanza el stock actual (${txt}). Puedes <b>programar tu pedido</b> para otra fecha u hora, o ajustar tu caja.`;
+      return;
+    }
     $('#asapNote').innerHTML = isOpenNow()
       ? `💬 <b>Entrega inmediata:</b> solo funciona si te confirmamos disponibilidad por WhatsApp.`
       : `🌙 Ahora estamos fuera de horario (${fmtHour(openHour, 0)} – ${fmtHour(closeHour, 0)}). La entrega inmediata solo funciona previa confirmación por WhatsApp; te recomendamos <b>programar</b> tu pedido.`;
@@ -728,6 +791,10 @@
       if (!$('#address').value.trim()) { errs.push('Escribe tu dirección exacta.'); mark('address'); }
     }
     if (CO.when === 'programado' && (!CO.date || !CO.time)) errs.push('Escoge el día y la hora de entrega.');
+    if (CO.when === 'asap') {
+      const issues = checkCartStock();
+      issues.forEach(x => errs.push(`Para entrega inmediata solo hay ${x.avail} dedos de ${x.name} (${x.size}) disponibles (estás pidiendo ${x.req}). Programa tu pedido para otro día o cambia de sabor.`));
+    }
     if (!$('#custName').value.trim()) { errs.push('Escribe tu nombre.'); mark('custName'); }
     if ($('#custPhone').value.replace(/\D/g, '').length < 7) { errs.push('Escribe un celular válido.'); mark('custPhone'); }
     if (!CO.payment) errs.push('Escoge un método de pago.');
@@ -859,6 +926,7 @@
     window.scrollTo({ top: 0, behavior: 'instant' });
     updateMbar();
     updateFloat();
+    if (id === 'armar' || id === 'pedido') fetchInventory();
     if (id === 'pedido' && map) setTimeout(() => {
       map.invalidateSize();
       if (!mapFitted && !CO.latlng) { fitMapZones(); mapFitted = true; }
@@ -916,6 +984,7 @@
   renderAsapNote();
   renderCart();
   restoreCustomer();
+  fetchInventory();
   const initialHash = location.hash.replace('#', '');
   showView(VIEWS.includes(initialHash) ? initialHash : 'inicio', false);
 })();

@@ -1,6 +1,6 @@
 /* =========================================================
    Deditos Cali · Panel Admin en tiempo real (Supabase)
-   Pedidos + Inventario de deditos + Descuento por pedido
+   Pedidos + Inventario sincronizado + Comanda 58mm + Sonido
    ========================================================= */
 (() => {
   const C = window.DEDITOS_CONFIG;
@@ -24,31 +24,60 @@
   let orders = [];
   let inventory = [];
   let filter = 'todos';
-  let activeTab = 'orders';
+  let invFilter = 'todos';
   let soundOn = true;
   let channel = null;
 
-  const flavorNameMap = {};
-  [...(C.classicFlavors || []), ...(C.premiumFlavors || [])].forEach(f => { flavorNameMap[f.id] = f.name; });
+  // Mapa de sabores desde config.js (fuente única para evitar conflictos)
+  const flavorMeta = {};
+  [...(C.classicFlavors || []), ...(C.premiumFlavors || [])].forEach(f => { flavorMeta[f.id] = f; });
 
-  function playChime() {
+  // AudioContext desbloqueado en la primera interacción del usuario
+  let audioCtx = null;
+  function unlockAudio() {
+    if (!audioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) audioCtx = new AC();
+    }
+    if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+  }
+  window.addEventListener('pointerdown', unlockAudio, { once: true });
+  window.addEventListener('keydown', unlockAudio, { once: true });
+
+  async function playChime() {
     if (!soundOn) return;
     try {
-      const ctx = new (window.AudioContext || window.webkitAudioContext)();
-      [587.33, 880].forEach((freq, i) => {
-        const osc = ctx.createOscillator(), g = ctx.createGain();
-        osc.frequency.value = freq; osc.type = 'sine';
-        g.gain.setValueAtTime(0.18, ctx.currentTime + i * 0.14);
-        g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + i * 0.14 + 0.35);
-        osc.connect(g); g.connect(ctx.destination);
-        osc.start(ctx.currentTime + i * 0.14); osc.stop(ctx.currentTime + i * 0.14 + 0.36);
+      unlockAudio();
+      if (!audioCtx) return;
+      if (audioCtx.state === 'suspended') await audioCtx.resume();
+      const now = audioCtx.currentTime;
+      [880, 1174.66, 1567.98].forEach((freq, i) => {
+        const osc = audioCtx.createOscillator(), g = audioCtx.createGain();
+        osc.frequency.value = freq;
+        osc.type = 'triangle';
+        const t = now + i * 0.12;
+        g.gain.setValueAtTime(0.001, t);
+        g.gain.linearRampToValueAtTime(0.24, t + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.38);
+        osc.connect(g); g.connect(audioCtx.destination);
+        osc.start(t); osc.stop(t + 0.4);
       });
-    } catch (e) { /* audio bloqueado hasta interacción */ }
+    } catch (e) { /* navegador bloqueó audio */ }
   }
 
-  // Calcula cuántos deditos por tamaño y sabor lleva un pedido
+  let toastT;
+  function toast(msg) {
+    const t = $('#toast'); if (!t) return;
+    t.textContent = msg; t.classList.add('show');
+    clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2400);
+  }
+
+  function esc(s) {
+    return String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+
   function calcOrderDeditos(order) {
-    const byKey = {}; // "tradicional:queso" -> unidades
+    const byKey = {};
     let totalTrad = 0, totalMini = 0;
 
     (order.items || []).forEach(it => {
@@ -94,6 +123,7 @@
     $('#dashView').classList.remove('hidden');
     $('#topActions').classList.remove('hidden');
     await Promise.all([loadOrders(), loadInventory()]);
+    await syncMenuFlavors(true);
     subscribeRealtime();
   }
 
@@ -111,13 +141,40 @@
     renderInventory();
   }
 
+  // Sincroniza automáticamente los sabores reales de config.js sin duplicados
+  async function syncMenuFlavors(silent = false) {
+    const expected = [];
+    [...(C.classicFlavors || []), ...(C.premiumFlavors || [])].forEach(f => {
+      expected.push({ id: `tradicional:${f.id}`, size: 'tradicional', flavor_id: f.id, flavor_name: f.name, stock_units: 0 });
+    });
+    (C.classicFlavors || []).forEach(f => {
+      expected.push({ id: `mini:${f.id}`, size: 'mini', flavor_id: f.id, flavor_name: f.name, stock_units: 0 });
+    });
+
+    const missing = expected.filter(e => !inventory.some(r => r.id === e.id));
+    if (!missing.length) {
+      if (!silent) toast('✅ Todos los sabores del menú ya están sincronizados');
+      return;
+    }
+    const { error } = await sb.from('inventory').insert(missing);
+    if (error) {
+      if (!silent) alert('No se pudo sincronizar: ' + error.message);
+      return;
+    }
+    await loadInventory();
+    if (!silent) toast(`✅ ${missing.length} sabor(es) sincronizado(s)`);
+  }
+
   function subscribeRealtime() {
     if (channel) return;
     channel = sb.channel('admin-live')
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'orders' }, payload => {
-        orders.unshift(payload.new);
-        playChime();
-        render();
+        if (!orders.some(o => o.id === payload.new.id)) {
+          orders.unshift(payload.new);
+          playChime();
+          toast(`🔔 Nuevo pedido #${payload.new.order_code}`);
+          render();
+        }
       })
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'orders' }, payload => {
         const idx = orders.findIndex(o => o.id === payload.new.id);
@@ -130,41 +187,50 @@
       .subscribe();
   }
 
-  async function deductInventoryForOrder(order) {
-    if (order.inventory_deducted) return;
+  // Descuenta (-1) o devuelve (+1) los deditos de un pedido al inventario
+  async function adjustInventoryForOrder(order, direction) {
     const { byKey } = calcOrderDeditos(order);
     const entries = Object.entries(byKey);
     for (const [invId, qty] of entries) {
       const row = inventory.find(x => x.id === invId);
       if (!row) continue;
-      const next = Math.max(0, (row.stock_units || 0) - qty);
+      // Permite saldo negativo para reflejar dedos faltantes por producir (ej. 5 - 25 = -20)
+      const next = (row.stock_units || 0) + direction * qty;
       await sb.from('inventory').update({ stock_units: next, updated_at: new Date().toISOString() }).eq('id', invId);
       row.stock_units = next;
     }
-    await sb.from('orders').update({ inventory_deducted: true }).eq('id', order.id);
-    order.inventory_deducted = true;
+    const deducted = direction < 0;
+    await sb.from('orders').update({ inventory_deducted: deducted }).eq('id', order.id);
+    order.inventory_deducted = deducted;
     renderInventory();
     render();
   }
 
-  async function setStatus(id, status) {
+  async function setStatus(id, status, btn) {
     const order = orders.find(o => o.id === id);
+    if (!order || order.status === status) return;
+    if (btn) btn.disabled = true;
+
     const { error } = await sb.from('orders').update({ status }).eq('id', id);
-    if (error) { alert('No se pudo actualizar: ' + error.message); return; }
-    if (order && status === 'preparando' && !order.inventory_deducted) {
-      await deductInventoryForOrder(order);
+    if (error) {
+      if (btn) btn.disabled = false;
+      alert('No se pudo actualizar: ' + error.message);
+      return;
     }
-  }
+    order.status = status;
 
-  let toastT;
-  function toast(msg) {
-    const t = $('#toast'); if (!t) return;
-    t.textContent = msg; t.classList.add('show');
-    clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2200);
-  }
-
-  function esc(s) {
-    return String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    // Al pasar a preparar/camino/entregado, descuenta si no se había descontado
+    if (['preparando', 'camino', 'entregado'].includes(status) && !order.inventory_deducted) {
+      await adjustInventoryForOrder(order, -1);
+      toast('📦 Deditos descontados del inventario');
+    }
+    // Si se cancela o vuelve a nuevo y estaba descontado, devuelve el stock
+    else if (['cancelado', 'nuevo'].includes(status) && order.inventory_deducted) {
+      await adjustInventoryForOrder(order, +1);
+      toast('↩ Deditos devueltos al inventario');
+    } else {
+      render();
+    }
   }
 
   function printComanda(o) {
@@ -172,7 +238,7 @@
     const dInfo = calcOrderDeditos(o);
     const dParts = Object.entries(dInfo.byKey).map(([k, qty]) => {
       const [sz, fid] = k.split(':');
-      return `${qty} ${flavorNameMap[fid] || fid} (${sz === 'mini' ? 'Mini' : 'Trad.'})`;
+      return `${qty} ${(flavorMeta[fid] && flavorMeta[fid].name) || fid} (${sz === 'mini' ? 'Mini' : 'Trad.'})`;
     });
     const addrFull = [o.address, o.barrio].filter(Boolean).join(', ');
     const itemsHtml = (o.items || []).map(i => `
@@ -238,6 +304,9 @@
     const pendingCount = orders.filter(o => o.status === 'nuevo').length;
     const todayDeditos = todayOrders.filter(o => o.status !== 'cancelado').reduce((s, o) => s + calcOrderDeditos(o).total, 0);
 
+    document.title = pendingCount ? `(${pendingCount}) Nuevo · Admin Deditos Cali` : 'Admin · Deditos Cali';
+    $('#tabOrders').textContent = pendingCount ? `📋 Pedidos (${pendingCount} nuevo${pendingCount > 1 ? 's' : ''})` : '📋 Pedidos';
+
     $('#kpis').innerHTML = `
       <div class="kpi accent"><small>Nuevos por atender</small><b>${pendingCount}</b></div>
       <div class="kpi"><small>Pedidos hoy</small><b>${todayOrders.length}</b></div>
@@ -266,7 +335,7 @@
       const dInfo = calcOrderDeditos(o);
       const dParts = Object.entries(dInfo.byKey).map(([k, qty]) => {
         const [sz, fid] = k.split(':');
-        return `${qty} ${flavorNameMap[fid] || fid} (${sz === 'mini' ? 'Mini' : 'Trad.'})`;
+        return `${qty} ${(flavorMeta[fid] && flavorMeta[fid].name) || fid} (${sz === 'mini' ? 'Mini' : 'Trad.'})`;
       });
       const dedosSummary = dInfo.total
         ? `<div class="dedos-box">🥢 <b>${dInfo.total} deditos</b>${dParts.length ? `: ${dParts.join(' · ')}` : ''} ${o.inventory_deducted ? '· ✅ Descontado' : '· ⏳ Sin descontar'}</div>`
@@ -290,20 +359,16 @@
         <div class="ototal"><span>Total</span><strong>${money(o.total)}</strong></div>
         <div class="oactions">
           ${o.status === 'nuevo' ? `<button class="go" data-id="${o.id}" data-s="preparando">🔥 Preparar</button>` : ''}
-          ${o.status === 'preparando' ? `<button class="go" data-id="${o.id}" data-s="camino">🛵 En camino</button>` : ''}
-          ${o.status === 'camino' ? `<button class="go" data-id="${o.id}" data-s="entregado">✅ Entregado</button>` : ''}
-          ${dInfo.total && !o.inventory_deducted && o.status !== 'cancelado' ? `<button data-deduct="${o.id}">📦 Descontar</button>` : ''}
+          ${o.status === 'preparando' ? `<button class="go" data-id="${o.id}" data-s="camino">🛵 En camino</button><button data-id="${o.id}" data-s="nuevo">↩ Nuevo</button>` : ''}
+          ${o.status === 'camino' ? `<button class="go" data-id="${o.id}" data-s="entregado">✅ Entregado</button><button data-id="${o.id}" data-s="preparando">↩ Preparar</button>` : ''}
+          ${o.status === 'cancelado' ? `<button data-id="${o.id}" data-s="nuevo">↩ Reactivar</button>` : ''}
           <button data-print="${o.id}">🖨️ Imprimir</button>
           ${o.status !== 'cancelado' && o.status !== 'entregado' ? `<button data-id="${o.id}" data-s="cancelado">✖ Cancelar</button>` : ''}
         </div>
       </article>`;
     }).join('');
 
-    document.querySelectorAll('.oactions button[data-s]').forEach(b => b.onclick = () => setStatus(b.dataset.id, b.dataset.s));
-    document.querySelectorAll('.oactions button[data-deduct]').forEach(b => b.onclick = () => {
-      const o = orders.find(x => x.id === b.dataset.deduct);
-      if (o) deductInventoryForOrder(o);
-    });
+    document.querySelectorAll('.oactions button[data-s]').forEach(b => b.onclick = () => setStatus(b.dataset.id, b.dataset.s, b));
     document.querySelectorAll('.oactions button[data-print]').forEach(b => b.onclick = () => {
       const o = orders.find(x => x.id === b.dataset.print);
       if (o) printComanda(o);
@@ -322,63 +387,85 @@
       <div class="kpi"><small>Total Mini</small><b>${sum(mini)}</b></div>
       <div class="kpi"><small>Sabores con stock bajo (≤20)</small><b>${lowCount}</b></div>`;
 
-    const groupHtml = (title, items) => `
-      <div class="inv-group">
-        <h2>${title}</h2>
-        <div class="inv-grid">${items.map(r => `
-          <div class="inv-card ${r.stock_units <= 20 ? 'low' : ''}">
-            <div class="inv-top">
-              <b>${r.flavor_name}</b>
-              <span class="inv-stock">${r.stock_units} <small style="font-size:.75rem;color:var(--muted)">und</small></span>
+    const INV_FILTERS = [
+      { id: 'todos', label: 'Todos' },
+      { id: 'tradicional', label: 'Tradicional (8×2 cm)' },
+      { id: 'mini', label: 'Mini (5×2 cm)' },
+      { id: 'bajo', label: `⚠️ Stock bajo (${lowCount})` }
+    ];
+    $('#invFilters').innerHTML = INV_FILTERS.map(f =>
+      `<button class="chip ${invFilter === f.id ? 'active' : ''}" data-if="${f.id}">${f.label}</button>`
+    ).join('');
+    document.querySelectorAll('#invFilters .chip').forEach(b => b.onclick = () => { invFilter = b.dataset.if; renderInventory(); });
+
+    const cardHtml = r => {
+      const meta = flavorMeta[r.flavor_id] || {};
+      const st = r.stock_units || 0;
+      const cls = st <= 20 ? 'low' : (st <= 40 ? 'med' : '');
+      const pct = Math.max(0, Math.min(100, Math.round((st / 100) * 100)));
+      const subLbl = st < 0 ? `⚠️ Faltan ${Math.abs(st)} por producir` : (r.size === 'mini' ? 'Mini 5×2 cm' : 'Tradicional 8×2 cm');
+      return `
+        <div class="inv-card ${cls}">
+          <div class="inv-top">
+            <div class="inv-name">
+              <span class="inv-dot" style="background:${meta.color || '#FFE3CC'}">${meta.emoji || '🥢'}</span>
+              <div><b>${r.flavor_name}</b><small>${subLbl}</small></div>
             </div>
+            <div class="inv-stock">${st}<small>und</small></div>
+          </div>
+          <div class="inv-bar"><i style="width:${pct}%"></i></div>
+          <div class="inv-controls">
             <div class="inv-btns">
               <button data-inv="${r.id}" data-d="-10">−10</button>
+              <button data-inv="${r.id}" data-d="-5">−5</button>
               <button data-inv="${r.id}" data-d="10">+10</button>
               <button data-inv="${r.id}" data-d="25">+25</button>
               <button data-inv="${r.id}" data-d="50">+50</button>
-              <input type="number" min="0" value="${r.stock_units}" data-set="${r.id}" aria-label="Stock ${r.flavor_name}" />
-              <button data-save="${r.id}" title="Guardar cantidad">✓</button>
             </div>
-          </div>`).join('')}
-        </div>
-      </div>`;
+            <div class="inv-set">
+              <input type="number" min="0" value="${st}" data-set="${r.id}" aria-label="Stock ${r.flavor_name}" />
+              <button data-save="${r.id}">Guardar</button>
+            </div>
+          </div>
+        </div>`;
+    };
+
+    const groupHtml = (title, items) => items.length ? `
+      <div class="inv-group">
+        <h2>${title}</h2>
+        <div class="inv-grid">${items.map(cardHtml).join('')}</div>
+      </div>` : '';
+
+    let html = '';
+    if (invFilter === 'bajo') {
+      const lows = inventory.filter(x => (x.stock_units || 0) <= 20);
+      html = lows.length ? groupHtml('⚠️ Sabores con stock bajo (≤ 20 und)', lows) : '<div class="empty">🎉 ¡Todo tu inventario está por encima de 20 unidades!</div>';
+    } else if (invFilter === 'tradicional') {
+      html = groupHtml('📏 Tamaño Tradicional (8 × 2 cm)', trad);
+    } else if (invFilter === 'mini') {
+      html = groupHtml('📏 Tamaño Mini (5 × 2 cm)', mini);
+    } else {
+      html = groupHtml('📏 Tamaño Tradicional (8 × 2 cm)', trad) + groupHtml('📏 Tamaño Mini (5 × 2 cm)', mini);
+    }
 
     $('#inventoryBody').innerHTML = inventory.length
-      ? groupHtml('📏 Tamaño Tradicional (8 × 2 cm)', trad) + groupHtml('📏 Tamaño Mini (5 × 2 cm)', mini)
-      : '<div class="empty">Ejecuta el script <code>supabase-setup.sql</code> para inicializar los sabores del inventario.</div>';
+      ? html
+      : '<div class="empty">Haz clic en <b>🔄 Sincronizar sabores del menú</b> para inicializar el inventario.</div>';
 
     document.querySelectorAll('.inv-btns button[data-inv]').forEach(b => b.onclick = () => {
       const row = inventory.find(x => x.id === b.dataset.inv);
       if (row) updateStock(row.id, (row.stock_units || 0) + +b.dataset.d);
     });
-    document.querySelectorAll('.inv-btns input[data-set]').forEach(inp => inp.onchange = () => {
-      updateStock(inp.dataset.set, +inp.value);
+    document.querySelectorAll('.inv-set input[data-set]').forEach(inp => inp.onkeydown = e => {
+      if (e.key === 'Enter') { e.preventDefault(); updateStock(inp.dataset.set, +inp.value); }
     });
-    document.querySelectorAll('.inv-btns button[data-save]').forEach(b => b.onclick = () => {
-      const inp = document.querySelector(`.inv-btns input[data-set="${b.dataset.save}"]`);
+    document.querySelectorAll('.inv-set button[data-save]').forEach(b => b.onclick = () => {
+      const inp = document.querySelector(`.inv-set input[data-set="${b.dataset.save}"]`);
       if (inp) updateStock(b.dataset.save, +inp.value);
     });
   }
 
-  $('#invAddForm').onsubmit = async e => {
-    e.preventDefault();
-    const size = $('#newInvSize').value;
-    const flavor_name = $('#newInvName').value.trim();
-    const qty = Math.max(0, Math.round(+$('#newInvQty').value || 0));
-    if (!flavor_name) return;
-    const flavor_id = flavor_name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-    const id = `${size}:${flavor_id}`;
-    const existing = inventory.find(x => x.id === id);
-    const nextStock = existing ? (existing.stock_units || 0) + qty : qty;
-    const { error } = await sb.from('inventory').upsert({ id, size, flavor_id, flavor_name, stock_units: nextStock, updated_at: new Date().toISOString() });
-    if (error) { alert('Error al guardar en inventario: ' + error.message); return; }
-    $('#newInvName').value = '';
-    await loadInventory();
-    toast(existing ? `✅ Sumados +${qty} a ${flavor_name}` : `✅ ${flavor_name} agregado`);
-  };
-
   function switchTab(t) {
-    activeTab = t;
     $('#tabOrders').classList.toggle('active', t === 'orders');
     $('#tabInventory').classList.toggle('active', t === 'inventory');
     $('#ordersPane').classList.toggle('hidden', t !== 'orders');
@@ -386,9 +473,11 @@
   }
   $('#tabOrders').onclick = () => switchTab('orders');
   $('#tabInventory').onclick = () => switchTab('inventory');
+  $('#syncInvBtn').onclick = () => syncMenuFlavors(false);
 
   $('#loginForm').onsubmit = async e => {
     e.preventDefault();
+    unlockAudio();
     $('#loginErr').textContent = '';
     const { error } = await sb.auth.signInWithPassword({ email: $('#loginEmail').value.trim(), password: $('#loginPass').value });
     if (error) $('#loginErr').textContent = 'Credenciales inválidas: ' + error.message;
@@ -396,7 +485,11 @@
   };
   $('#logoutBtn').onclick = async () => { await sb.auth.signOut(); showLogin(); };
   $('#refreshBtn').onclick = () => { loadOrders(); loadInventory(); };
-  $('#soundBtn').onclick = () => { soundOn = !soundOn; $('#soundBtn').textContent = soundOn ? '🔔 Sonido: ON' : '🔕 Sonido: OFF'; };
+  $('#soundBtn').onclick = () => {
+    soundOn = !soundOn;
+    $('#soundBtn').textContent = soundOn ? '🔔 Sonido: ON' : '🔕 Sonido: OFF';
+    if (soundOn) { unlockAudio(); playChime(); toast('🔔 Sonido activado'); }
+  };
 
   checkAuth();
 })();

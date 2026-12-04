@@ -87,21 +87,33 @@
     .dedos-box { background:#fff8eb; border:1px solid #f5d8b8; border-radius:10px; padding:.55rem .75rem; font-size:.8rem; color:var(--brown-d); }
     .dedos-box b { color:var(--orange-d); }
     .inv-group { margin-bottom:1.8rem; }
-    .inv-group h2 { font-size:1.35rem; color:var(--brown-d); margin:0 0 .8rem; }
-    .inv-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(250px,1fr)); gap:.85rem; }
-    .inv-card { background:#fff; border-radius:var(--radius); padding:1rem; box-shadow:0 6px 18px rgba(74,35,10,.07); display:flex; flex-direction:column; gap:.6rem; border-left:5px solid #22c55e; }
+    .inv-group h2 { font-size:1.25rem; color:var(--brown-d); margin:0 0 .8rem; display:flex; align-items:center; gap:.5rem; }
+    .inv-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(265px,1fr)); gap:.9rem; }
+    .inv-card { background:#fff; border-radius:var(--radius); padding:1rem 1.05rem; box-shadow:0 6px 18px rgba(74,35,10,.07); display:flex; flex-direction:column; gap:.65rem; border:1px solid #f0e2d2; border-left:5px solid #22c55e; }
+    .inv-card.med { border-left-color:#f59e0b; }
     .inv-card.low { border-left-color:#ef4444; background:#fffafa; }
-    .inv-top { display:flex; justify-content:space-between; align-items:center; gap:.5rem; }
-    .inv-top b { font-family:'Fredoka',sans-serif; font-size:1.1rem; color:var(--brown-d); }
-    .inv-stock { font-family:'Fredoka',sans-serif; font-size:1.5rem; color:var(--orange-d); }
+    .inv-top { display:flex; justify-content:space-between; align-items:center; gap:.6rem; }
+    .inv-name { display:flex; align-items:center; gap:.55rem; }
+    .inv-dot { width:34px; height:34px; border-radius:50%; display:grid; place-items:center; font-size:1.1rem; flex-shrink:0; box-shadow:inset 0 -2px 0 rgba(0,0,0,.12); }
+    .inv-top b { font-family:'Fredoka',sans-serif; font-size:1.08rem; color:var(--brown-d); line-height:1.1; }
+    .inv-top small { display:block; font-size:.72rem; color:var(--muted); }
+    .inv-stock { font-family:'Fredoka',sans-serif; font-size:1.65rem; color:#15803d; line-height:1; text-align:right; }
+    .inv-card.med .inv-stock { color:#b45309; }
     .inv-card.low .inv-stock { color:#dc2626; }
-    .inv-btns { display:flex; gap:.35rem; align-items:center; flex-wrap:wrap; }
-    .inv-btns button { border:1px solid #eadbcb; background:var(--cream); color:var(--brown-d); border-radius:8px; padding:.35rem .55rem; font-weight:700; font-size:.78rem; }
+    .inv-bar { height:6px; background:#f3e7d9; border-radius:999px; overflow:hidden; }
+    .inv-bar i { display:block; height:100%; background:#22c55e; border-radius:999px; transition:width .25s; }
+    .inv-card.med .inv-bar i { background:#f59e0b; }
+    .inv-card.low .inv-bar i { background:#ef4444; }
+    .inv-controls { display:flex; flex-direction:column; gap:.45rem; }
+    .inv-btns { display:grid; grid-template-columns:repeat(5,1fr); gap:.32rem; }
+    .inv-btns button { border:1px solid #eadbcb; background:var(--cream); color:var(--brown-d); border-radius:9px; padding:.42rem .2rem; font-weight:700; font-size:.78rem; }
     .inv-btns button:hover { background:var(--orange); color:#fff; border-color:var(--orange); }
-    .inv-btns input { width:72px; border:1px solid #eadbcb; border-radius:8px; padding:.32rem .45rem; font-size:.85rem; text-align:center; font-family:inherit; }
-    .inv-add { background:#fff; border-radius:var(--radius); padding:1rem; box-shadow:0 6px 18px rgba(74,35,10,.07); margin-bottom:1.2rem; display:flex; flex-wrap:wrap; gap:.6rem; align-items:end; }
-    .inv-add label { display:flex; flex-direction:column; gap:.25rem; font-size:.78rem; font-weight:600; color:var(--brown); }
-    .inv-add select, .inv-add input { border:1px solid #eadbcb; border-radius:10px; padding:.45rem .65rem; font-family:inherit; font-size:.86rem; }
+    .inv-set { display:flex; gap:.4rem; align-items:center; }
+    .inv-set input { flex:1; min-width:0; border:1.5px solid #eadbcb; border-radius:9px; padding:.38rem .6rem; font-size:.88rem; font-weight:600; text-align:center; font-family:inherit; }
+    .inv-set input:focus { outline:none; border-color:var(--orange); }
+    .inv-set button { border:0; background:var(--brown-d); color:#fff; border-radius:9px; padding:.42rem .85rem; font-weight:600; font-size:.8rem; }
+    .inv-set button:hover { background:var(--orange); }
+    .inv-toolbar { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:.6rem; margin-bottom:1.1rem; }
     .toast { position:fixed; bottom:20px; left:50%; transform:translate(-50%,120%); background:var(--brown-d); color:#fff; padding:.65rem 1.1rem; border-radius:999px; font-size:.85rem; font-weight:600; z-index:999; transition:transform .25s; box-shadow:0 8px 20px rgba(0,0,0,.2); }
     .toast.show { transform:translate(-50%,0); }
   </style>
@@ -150,12 +162,10 @@
       </div>
       <div id="inventoryPane" class="hidden">
         <div class="kpis" id="invKpis"></div>
-        <form class="inv-add" id="invAddForm">
-          <label>Tamaño<select id="newInvSize"><option value="tradicional">Tradicional</option><option value="mini">Mini</option></select></label>
-          <label>Sabor<input type="text" id="newInvName" placeholder="Ej: Queso" required /></label>
-          <label>Cantidad<input type="number" id="newInvQty" min="0" value="50" style="width:90px" required /></label>
-          <button type="submit" class="btn btn-primary">+ Agregar / Actualizar sabor</button>
-        </form>
+        <div class="inv-toolbar">
+          <div class="filters" id="invFilters" style="margin:0"></div>
+          <button class="btn btn-ghost" id="syncInvBtn">🔄 Sincronizar sabores del menú</button>
+        </div>
         <div id="inventoryBody"></div>
       </div>
     </section>
