@@ -55,12 +55,21 @@
     .chip.active { background:var(--orange); color:#fff; border-color:var(--orange); }
 
     .orders { display:grid; grid-template-columns:repeat(auto-fill,minmax(330px,1fr)); gap:1rem; }
-    .ocard { background:#fff; border-radius:var(--radius); padding:1.15rem; box-shadow:0 8px 24px rgba(74,35,10,.08); display:flex; flex-direction:column; gap:.75rem; border-top:5px solid #ddd; }
-    .ocard.st-nuevo { border-top-color:#ef4444; }
+    .ocard { background:#fff; border-radius:var(--radius); padding:1.15rem; box-shadow:0 8px 24px rgba(74,35,10,.08); display:flex; flex-direction:column; gap:.75rem; border:1px solid #f0e2d2; border-top:5px solid #ddd; transition:transform .15s; }
+    .ocard.st-nuevo { border-color:#fca5a5; border-top:6px solid #ef4444; background:linear-gradient(180deg,#fff5f5 0%,#fff 45%); box-shadow:0 10px 28px rgba(239,68,68,.16); }
     .ocard.st-preparando { border-top-color:#f59e0b; }
     .ocard.st-camino { border-top-color:#3b82f6; }
     .ocard.st-entregado { border-top-color:#22c55e; opacity:.85; }
     .ocard.st-cancelado { border-top-color:#9ca3af; opacity:.65; }
+    .ocard.conflict { border-color:#f59e0b; box-shadow:0 10px 28px rgba(245,158,11,.22); }
+    .new-banner { background:linear-gradient(90deg,#ef4444,#f97316); color:#fff; border-radius:14px; padding:.8rem 1rem; margin-bottom:1rem; display:flex; justify-content:space-between; align-items:center; gap:.8rem; font-weight:600; font-size:.9rem; box-shadow:0 8px 20px rgba(239,68,68,.25); }
+    .new-banner button { background:#fff; color:#b91c1c; border:0; border-radius:999px; padding:.4rem .9rem; font-weight:700; font-size:.8rem; white-space:nowrap; }
+    .conflict-box { background:#fef3c7; border:2px solid #f59e0b; border-radius:12px; padding:.7rem .8rem; font-size:.82rem; color:#78350f; display:flex; flex-direction:column; gap:.5rem; }
+    .conflict-box b { color:#92400e; }
+    .conflict-actions { display:flex; gap:.45rem; flex-wrap:wrap; }
+    .conflict-actions button { flex:1; border:0; border-radius:8px; padding:.45rem .6rem; font-weight:700; font-size:.76rem; }
+    .conflict-actions .c-ok { background:#16a34a; color:#fff; }
+    .conflict-actions .c-del { background:#dc2626; color:#fff; }
 
     .ohead { display:flex; justify-content:space-between; align-items:center; gap:.5rem; }
     .ocode { font-family:'Fredoka',sans-serif; font-size:1.15rem; color:var(--brown-d); }
@@ -163,6 +172,7 @@
         <button class="atab" id="tabInventory">📦 Inventario</button>
       </div>
       <div id="ordersPane">
+        <div class="new-banner hidden" id="newBanner"></div>
         <div class="kpis" id="kpis"></div>
         <div class="filters" id="filters"></div>
         <div class="orders" id="ordersGrid"></div>

@@ -854,12 +854,13 @@
     return L.join('\n');
   }
 
-  async function saveOrderToSupabase(orderCode) {
+  async function saveOrderToSupabase(fallbackCode) {
     const sb = C.supabase;
-    if (!sb || !sb.url || !sb.anonKey) return;
+    if (!sb || !sb.url || !sb.anonKey) return { ok: true, code: fallbackCode };
+    const baseUrl = sb.url.replace(/\/$/, '');
     const p = productsTotal(), f = deliveryFee() || 0;
     const payload = {
-      order_code: orderCode,
+      order_code: fallbackCode,
       status: 'nuevo',
       customer_name: $('#custName').value.trim(),
       customer_phone: $('#custPhone').value.trim(),
@@ -874,39 +875,62 @@
       products_total: p,
       total: p + f,
       when_type: CO.when,
-      when_text: whenText() || 'Lo antes posible',
+      when_text: whenText() || 'Entrega inmediata (espera confirmación por WhatsApp)',
       payment_method: CO.payment,
       notes: $('#notes').value.trim() || null,
       items: cart.map(i => ({ type: i.type, mode: i.mode || null, size: i.size || null, boxQty: i.boxQty || null, flavors: i.flavors || [], title: i.title, detail: i.detail || null, count: i.count, unit: i.unit, total: i.unit * i.count }))
     };
+    const headers = { 'Content-Type': 'application/json', 'apikey': sb.anonKey, 'Authorization': `Bearer ${sb.anonKey}` };
     try {
       const ctrl = new AbortController();
-      const t = setTimeout(() => ctrl.abort(), 2500);
-      await fetch(`${sb.url.replace(/\/$/, '')}/rest/v1/orders`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'apikey': sb.anonKey,
-          'Authorization': `Bearer ${sb.anonKey}`,
-          'Prefer': 'return=minimal'
-        },
-        body: JSON.stringify(payload),
-        signal: ctrl.signal,
-        keepalive: true
+      const t = setTimeout(() => ctrl.abort(), 3000);
+      // 1) RPC atómica que genera el número mensual secuencial (#001, #002...)
+      const r = await fetch(`${baseUrl}/rest/v1/rpc/place_order`, {
+        method: 'POST', headers, body: JSON.stringify({ p: payload }), signal: ctrl.signal, keepalive: true
       });
       clearTimeout(t);
+      if (r.ok) {
+        const code = await r.json();
+        if (code) return { ok: true, code: String(code) };
+      } else {
+        const err = await r.json().catch(() => ({}));
+        if (err && err.message && /pedido|segundos|minutos|inválid/i.test(err.message)) {
+          return { ok: false, error: err.message };
+        }
+      }
+      // 2) Respaldo directo si la RPC aún no está creada
+      await fetch(`${baseUrl}/rest/v1/orders`, {
+        method: 'POST', headers: { ...headers, 'Prefer': 'return=minimal' }, body: JSON.stringify(payload), keepalive: true
+      });
     } catch (e) { /* No bloquea el envío por WhatsApp */ }
+    return { ok: true, code: fallbackCode };
   }
 
+  let sendCooldownUntil = 0;
   $('#sendWhatsApp').onclick = async () => {
+    if ($('#websiteTrap') && $('#websiteTrap').value.trim()) return; // trampa anti-bots
+    if (Date.now() < sendCooldownUntil) return toast('Espera unos segundos antes de enviar otro pedido.');
     if (!validate()) { $('#formErrors').scrollIntoView({ block: 'center' }); return; }
-    const orderCode = 'DC-' + Date.now().toString().slice(-5);
+
+    const btn = $('#sendWhatsApp');
+    btn.disabled = true;
+    const fallbackCode = 'DC-' + Date.now().toString().slice(-5);
     localStorage.setItem(LS_CUST, JSON.stringify({ name: $('#custName').value, phone: $('#custPhone').value, address: $('#address').value, barrio: $('#barrio').value, ref: $('#addressRef').value, latlng: CO.latlng }));
-    const url = `https://wa.me/${C.business.whatsappNumber}?text=${encodeURIComponent(buildMessage(orderCode))}`;
-    await saveOrderToSupabase(orderCode);
+
+    const res = await saveOrderToSupabase(fallbackCode);
+    if (!res.ok) {
+      btn.disabled = false;
+      toast('⚠️ ' + res.error);
+      return;
+    }
+
+    sendCooldownUntil = Date.now() + 10000;
+    setTimeout(() => { if (coStep === CO_STEPS.length - 1) btn.disabled = false; }, 10000);
+
+    const url = `https://wa.me/${C.business.whatsappNumber}?text=${encodeURIComponent(buildMessage(res.code))}`;
     window.open(url, '_blank');
     confetti();
-    toast('¡Pedido registrado! 💬 Abriendo WhatsApp');
+    toast(`¡Pedido #${res.code} registrado! 💬 Abriendo WhatsApp`);
   };
 
   /* =========================================================

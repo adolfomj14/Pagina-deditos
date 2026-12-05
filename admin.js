@@ -309,6 +309,15 @@
     document.title = pendingCount ? `(${pendingCount}) Nuevo · Admin Deditos Cali` : 'Admin · Deditos Cali';
     $('#tabOrders').textContent = pendingCount ? `📋 Pedidos (${pendingCount} nuevo${pendingCount > 1 ? 's' : ''})` : '📋 Pedidos';
 
+    const banner = $('#newBanner');
+    if (pendingCount) {
+      banner.classList.remove('hidden');
+      banner.innerHTML = `<span>🔔 Tienes ${pendingCount} pedido${pendingCount > 1 ? 's nuevos' : ' nuevo'} por revisar</span>${filter !== 'nuevo' ? '<button id="viewNewBtn">Ver nuevos</button>' : ''}`;
+      if ($('#viewNewBtn')) $('#viewNewBtn').onclick = () => { filter = 'nuevo'; render(); };
+    } else {
+      banner.classList.add('hidden');
+    }
+
     $('#kpis').innerHTML = `
       <div class="kpi accent"><small>Nuevos por atender</small><b>${pendingCount}</b></div>
       <div class="kpi"><small>Pedidos hoy</small><b>${todayOrders.length}</b></div>
@@ -327,37 +336,64 @@
       return;
     }
 
+    const normPhone = p => String(p || '').replace(/\D/g, '').replace(/^57/, '');
+    const itemsSig = o => (o.items || []).map(i => `${i.title}|${i.detail || ''}|${i.count}`).sort().join(';');
+    function findConflict(o) {
+      if (o.status === 'cancelado' || o.duplicate_reviewed) return null;
+      const ph = normPhone(o.customer_phone), sig = itemsSig(o);
+      if (!ph || !sig) return null;
+      const t = new Date(o.created_at).getTime();
+      return orders.find(x =>
+        x.id !== o.id &&
+        x.status !== 'cancelado' &&
+        normPhone(x.customer_phone) === ph &&
+        itemsSig(x) === sig &&
+        Math.abs(t - new Date(x.created_at).getTime()) <= 12 * 3600e3
+      ) || null;
+    }
+
     $('#ordersGrid').innerHTML = list.map(o => {
       const dt = new Date(o.created_at);
       const timeStr = dt.toLocaleString('es-CO', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
-      const itemsHtml = (o.items || []).map(i => `<div class="oitem"><b>${i.count} × ${i.title}</b> — ${money(i.total)}${i.detail ? `<small>${i.detail}</small>` : ''}</div>`).join('');
-      const waPhone = '57' + String(o.customer_phone || '').replace(/\D/g, '').replace(/^57/, '');
-      const mapUrl = o.lat && o.lng ? `https://maps.google.com/?q=${o.lat},${o.lng}` : null;
+      const itemsHtml = (o.items || []).map(i => `<div class="oitem"><b>${i.count} × ${esc(i.title)}</b> — ${money(i.total)}${i.detail ? `<small>${esc(i.detail)}</small>` : ''}</div>`).join('');
+      const waPhone = '57' + normPhone(o.customer_phone);
+      const mapUrl = o.lat && o.lng ? `https://maps.google.com/?q=${Number(o.lat)},${Number(o.lng)}` : null;
+      const conflict = findConflict(o);
+      const conflictHtml = conflict ? `
+        <div class="conflict-box">
+          <b>⚠️ POSIBLE PEDIDO REPETIDO (CONFLICTO)</b>
+          <span>Este mismo celular tiene un pedido igual (#${esc(conflict.order_code)}). Confirma si es otro pedido real o repetido:</span>
+          <div class="conflict-actions">
+            <button class="c-ok" data-valid="${esc(o.id)}">✅ Es válido</button>
+            <button class="c-del" data-id="${esc(o.id)}" data-s="cancelado">🗑️ Cancelar repetido</button>
+          </div>
+        </div>` : '';
 
       const dInfo = calcOrderDeditos(o);
       const dParts = Object.entries(dInfo.byKey).map(([k, qty]) => {
         const [sz, fid] = k.split(':');
-        return `${qty} ${(flavorMeta[fid] && flavorMeta[fid].name) || fid} (${sz === 'mini' ? 'Mini' : 'Trad.'})`;
+        return `${qty} ${esc((flavorMeta[fid] && flavorMeta[fid].name) || fid)} (${sz === 'mini' ? 'Mini' : 'Trad.'})`;
       });
       const dedosSummary = dInfo.total
         ? `<div class="dedos-box">🥢 <b>${dInfo.total} deditos</b>${dParts.length ? `: ${dParts.join(' · ')}` : ''} ${o.inventory_deducted ? '· ✅ Descontado' : '· ⏳ Sin descontar'}</div>`
         : '';
 
-      return `<article class="ocard st-${o.status}">
+      return `<article class="ocard st-${esc(o.status)} ${conflict ? 'conflict' : ''}">
         <div class="ohead">
-          <div><span class="ocode">#${o.order_code}</span> <span class="otime">· ${timeStr}</span></div>
-          <span class="badge b-${o.status}">${o.status}</span>
+          <div><span class="ocode">#${esc(o.order_code)}</span> <span class="otime">· ${esc(timeStr)}</span></div>
+          <span class="badge b-${esc(o.status)}">${o.status === 'nuevo' ? '🆕 NUEVO' : esc(o.status)}</span>
         </div>
+        ${conflictHtml}
         <div class="oitems">${itemsHtml}</div>
         ${dedosSummary}
         <div class="ometa">
-          <span>🙋 <b>${o.customer_name}</b> · <a href="tel:${o.customer_phone}">${o.customer_phone}</a> · <a href="https://wa.me/${waPhone}" target="_blank">💬 WhatsApp</a></span>
-          <span>📍 ${o.address}${o.barrio ? ', ' + o.barrio : ''}${o.address_ref ? ` (${o.address_ref})` : ''}</span>
-          ${o.zone_name ? `<span>🛵 ${o.zone_name} (${o.distance_km} km) · Envío ${money(o.delivery_fee)} ${mapUrl ? `· <a href="${mapUrl}" target="_blank">🗺️ Ver mapa</a>` : ''}</span>` : ''}
-          <span>🗓️ <b>Para:</b> ${o.when_text}</span>
-          <span>💳 <b>Pago:</b> ${o.payment_method}</span>
+          <span>🙋 <b>${esc(o.customer_name)}</b> · <a href="tel:${esc(o.customer_phone)}">${esc(o.customer_phone)}</a> · <a href="https://wa.me/${waPhone}" target="_blank">💬 WhatsApp</a></span>
+          <span>📍 ${esc(o.address)}${o.barrio ? ', ' + esc(o.barrio) : ''}${o.address_ref ? ` (${esc(o.address_ref)})` : ''}</span>
+          ${o.zone_name ? `<span>🛵 ${esc(o.zone_name)} (${o.distance_km} km) · Envío ${money(o.delivery_fee)} ${mapUrl ? `· <a href="${mapUrl}" target="_blank">🗺️ Ver mapa</a>` : ''}</span>` : ''}
+          <span>🗓️ <b>Para:</b> ${esc(o.when_text)}</span>
+          <span>💳 <b>Pago:</b> ${esc(o.payment_method)}</span>
         </div>
-        ${o.notes ? `<div class="onotes">📝 ${o.notes}</div>` : ''}
+        ${o.notes ? `<div class="onotes">📝 ${esc(o.notes)}</div>` : ''}
         <div class="ototal"><span>Total</span><strong>${money(o.total)}</strong></div>
         <div class="oactions">
           ${o.status === 'nuevo' ? `<button class="go" data-id="${o.id}" data-s="preparando">🔥 Preparar</button>` : ''}
@@ -370,7 +406,16 @@
       </article>`;
     }).join('');
 
-    document.querySelectorAll('.oactions button[data-s]').forEach(b => b.onclick = () => setStatus(b.dataset.id, b.dataset.s, b));
+    document.querySelectorAll('.oactions button[data-s], .conflict-actions button[data-s]').forEach(b => b.onclick = () => setStatus(b.dataset.id, b.dataset.s, b));
+    document.querySelectorAll('.conflict-actions button[data-valid]').forEach(b => b.onclick = async () => {
+      b.disabled = true;
+      const { error } = await sb.from('orders').update({ duplicate_reviewed: true }).eq('id', b.dataset.valid);
+      if (error) { b.disabled = false; alert(error.message); return; }
+      const ord = orders.find(x => x.id === b.dataset.valid);
+      if (ord) ord.duplicate_reviewed = true;
+      toast('✅ Marcado como pedido válido');
+      render();
+    });
     document.querySelectorAll('.oactions button[data-print]').forEach(b => b.onclick = () => {
       const o = orders.find(x => x.id === b.dataset.print);
       if (o) printComanda(o);

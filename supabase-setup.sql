@@ -26,12 +26,15 @@ create table if not exists public.orders (
   payment_method text not null,
   notes text,
   items jsonb not null default '[]'::jsonb,
-  inventory_deducted boolean not null default false
+  inventory_deducted boolean not null default false,
+  duplicate_reviewed boolean not null default false
 );
 
--- Añade la columna si orders ya existía sin ella
+-- Añade las columnas si orders ya existía sin ellas
 alter table public.orders
   add column if not exists inventory_deducted boolean not null default false;
+alter table public.orders
+  add column if not exists duplicate_reviewed boolean not null default false;
 
 create index if not exists orders_created_at_idx
   on public.orders (created_at desc);
@@ -86,19 +89,136 @@ create table if not exists public.push_subscriptions (
   created_at timestamptz not null default now()
 );
 
--- 5. Row Level Security
+-- 5. Numeración mensual secuencial (001, 002, ... reinicia cada mes)
+create table if not exists public.monthly_counters (
+  month_key text primary key,
+  last_num integer not null default 0
+);
+
+create or replace function public.assign_monthly_order_code()
+returns trigger
+language plpgsql
+security definer
+as $$
+declare
+  mk text := to_char(now() at time zone 'America/Bogota', 'YYYY-MM');
+  next_n integer;
+begin
+  insert into public.monthly_counters (month_key, last_num)
+  values (mk, 1)
+  on conflict (month_key)
+  do update set last_num = public.monthly_counters.last_num + 1
+  returning last_num into next_n;
+
+  new.order_code := lpad(next_n::text, 3, '0');
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_assign_monthly_order_code on public.orders;
+create trigger trg_assign_monthly_order_code
+  before insert on public.orders
+  for each row
+  execute function public.assign_monthly_order_code();
+
+-- RPC segura para que el cliente cree el pedido y reciba su número mensual (#001, #002...)
+-- Incluye validaciones y límite anti-spam por número de celular
+create or replace function public.place_order(p jsonb)
+returns text
+language plpgsql
+security definer
+as $$
+declare
+  v_code text;
+  v_phone text := regexp_replace(coalesce(p->>'customer_phone', ''), '\D', '', 'g');
+  v_recent_count integer;
+  v_dup_recent boolean;
+begin
+  v_phone := regexp_replace(v_phone, '^57', '');
+
+  if length(trim(coalesce(p->>'customer_name', ''))) < 2 then
+    raise exception 'Nombre inválido';
+  end if;
+  if length(v_phone) < 7 then
+    raise exception 'Celular inválido';
+  end if;
+  if length(trim(coalesce(p->>'address', ''))) < 3 then
+    raise exception 'Dirección inválida';
+  end if;
+  if coalesce((p->>'total')::integer, 0) <= 0 or jsonb_array_length(coalesce(p->'items', '[]'::jsonb)) = 0 then
+    raise exception 'El pedido debe tener al menos un producto';
+  end if;
+
+  -- Evita doble clic / bot: mismo celular + mismo total en los últimos 60 segundos
+  select exists (
+    select 1 from public.orders
+    where regexp_replace(regexp_replace(customer_phone, '\D', '', 'g'), '^57', '') = v_phone
+      and total = (p->>'total')::integer
+      and status <> 'cancelado'
+      and created_at > now() - interval '60 seconds'
+  ) into v_dup_recent;
+
+  if v_dup_recent then
+    raise exception 'Ya enviaste este pedido hace unos segundos. Espera un momento.';
+  end if;
+
+  -- Límite anti-spam: máximo 3 pedidos por celular cada 15 minutos
+  select count(*) into v_recent_count
+  from public.orders
+  where regexp_replace(regexp_replace(customer_phone, '\D', '', 'g'), '^57', '') = v_phone
+    and created_at > now() - interval '15 minutes';
+
+  if v_recent_count >= 3 then
+    raise exception 'Has enviado varios pedidos seguidos. Espera unos minutos antes de enviar otro.';
+  end if;
+
+  insert into public.orders (
+    order_code, status, customer_name, customer_phone,
+    address, barrio, address_ref, lat, lng, zone_name,
+    distance_km, delivery_fee, products_total, total,
+    when_type, when_text, payment_method, notes, items
+  ) values (
+    '000',
+    'nuevo',
+    left(trim(p->>'customer_name'), 120),
+    left(trim(p->>'customer_phone'), 30),
+    left(trim(p->>'address'), 200),
+    nullif(left(trim(coalesce(p->>'barrio', '')), 100), ''),
+    nullif(left(trim(coalesce(p->>'address_ref', '')), 200), ''),
+    (p->>'lat')::double precision,
+    (p->>'lng')::double precision,
+    nullif(left(trim(coalesce(p->>'zone_name', '')), 80), ''),
+    (p->>'distance_km')::numeric,
+    coalesce((p->>'delivery_fee')::integer, 0),
+    (p->>'products_total')::integer,
+    (p->>'total')::integer,
+    coalesce(p->>'when_type', 'asap'),
+    left(trim(coalesce(p->>'when_text', '')), 120),
+    left(trim(coalesce(p->>'payment_method', '')), 60),
+    nullif(left(trim(coalesce(p->>'notes', '')), 400), ''),
+    coalesce(p->'items', '[]'::jsonb)
+  )
+  returning order_code into v_code;
+
+  return v_code;
+end;
+$$;
+
+grant execute on function public.place_order(jsonb) to anon, authenticated;
+
+-- 6. Row Level Security
 alter table public.orders enable row level security;
 alter table public.inventory enable row level security;
 alter table public.keepalive enable row level security;
 alter table public.push_subscriptions enable row level security;
 
--- Los clientes pueden crear pedidos
+-- Todo pedido público pasa por place_order (con límite anti-spam); solo authenticated inserta directo
 drop policy if exists "clientes_insertan_pedidos" on public.orders;
 
 create policy "clientes_insertan_pedidos"
   on public.orders
   for insert
-  to anon, authenticated
+  to authenticated
   with check (true);
 
 -- Acceso de usuarios autenticados a pedidos
