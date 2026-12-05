@@ -166,8 +166,8 @@
     .omodal-bg { position:fixed; inset:0; z-index:2000; background:rgba(20,14,10,.6); backdrop-filter:blur(3px); display:grid; place-items:center; padding:1rem; overflow-y:auto; }
     .omodal { max-width:480px; width:100%; position:relative; }
     .omodal-x { position:absolute; top:-12px; right:-10px; width:34px; height:34px; border-radius:50%; border:0; background:var(--brown-d); color:#fff; font-weight:700; font-size:1rem; z-index:2; box-shadow:0 4px 12px rgba(0,0,0,.25); }
-    .toast { position:fixed; bottom:66px; left:50%; transform:translate(-50%,160%); background:var(--brown-d); color:#fff; padding:.6rem 1.05rem; border-radius:999px; font-size:.83rem; font-weight:600; z-index:999; transition:transform .25s; box-shadow:0 8px 20px rgba(0,0,0,.2); }
-    .toast.show { transform:translate(-50%,0); }
+    .toast { position:fixed; bottom:70px; left:50%; transform:translate(-50%,160%); opacity:0; pointer-events:none; background:var(--brown-d); color:#fff; padding:.6rem 1.05rem; border-radius:999px; font-size:.83rem; font-weight:600; z-index:999; transition:transform .25s, opacity .2s; box-shadow:0 8px 20px rgba(0,0,0,.2); }
+    .toast.show { transform:translate(-50%,0); opacity:1; }
     @media (max-width:600px) { .cal-day { min-height:58px; padding:.22rem; } .cal-pill { font-size:.6rem; } }
   </style>
 </head>
