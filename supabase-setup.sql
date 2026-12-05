@@ -149,11 +149,11 @@ declare
 begin
   v_phone := regexp_replace(v_phone, '^57', '');
 
-  if length(trim(coalesce(p->>'customer_name', ''))) < 2 then
+  if length(trim(coalesce(p->>'customer_name', ''))) < 2 or length(trim(coalesce(p->>'customer_name', ''))) > 60 then
     raise exception 'Nombre inválido';
   end if;
-  if length(v_phone) < 7 then
-    raise exception 'Celular inválido';
+  if v_phone !~ '^3[0-9]{9}$' then
+    raise exception 'Celular inválido (debe tener 10 dígitos)';
   end if;
   if length(trim(coalesce(p->>'address', ''))) < 3 then
     raise exception 'Dirección inválida';
@@ -209,7 +209,7 @@ begin
     left(trim(coalesce(p->>'when_text', '')), 120),
     nullif(trim(coalesce(p->>'scheduled_date', '')), '')::date,
     left(trim(coalesce(p->>'payment_method', '')), 60),
-    nullif(left(trim(coalesce(p->>'notes', '')), 400), ''),
+    nullif(left(trim(coalesce(p->>'notes', '')), 250), ''),
     coalesce(p->'items', '[]'::jsonb)
   )
   returning order_code into v_code;

@@ -674,6 +674,13 @@
   };
   $('#address').oninput = () => { CO.addrTouched = true; };
   $('#barrio').oninput = () => { $('#barrio').dataset.touched = 1; };
+  $('#custPhone').oninput = () => {
+    $('#custPhone').value = $('#custPhone').value.replace(/[^\d+\s-]/g, '').slice(0, 15);
+  };
+  $('#notes').oninput = () => {
+    if ($('#notes').value.length > 250) $('#notes').value = $('#notes').value.slice(0, 250);
+    $('#notesCount').textContent = `${$('#notes').value.length} / 250`;
+  };
 
   segInit('#deliverySeg', v => {
     CO.delivery = v;
@@ -809,9 +816,18 @@
       if (CO.when === 'asap' && !CO.asapAccepted) return 'Marca la casilla confirmando que esperarás verificación por WhatsApp.';
     }
     if (step === 3) {
-      if (!$('#custName').value.trim()) { mark('custName'); return 'Escribe tu nombre.'; }
-      if ($('#custPhone').value.replace(/\D/g, '').length < 7) { mark('custPhone'); return 'Escribe un celular válido.'; }
+      const name = $('#custName').value.trim();
+      if (name.length < 2 || name.length > 60 || !/[a-zA-ZáéíóúÁÉÍÓÚñÑ]{2}/.test(name)) {
+        mark('custName');
+        return 'Escribe un nombre válido (solo letras, mínimo 2 caracteres).';
+      }
+      const digits = $('#custPhone').value.replace(/\D/g, '').replace(/^57(?=\d{10}$)/, '');
+      if (!/^3\d{9}$/.test(digits)) {
+        mark('custPhone');
+        return 'Escribe un celular colombiano válido de 10 dígitos (ej: 3001234567).';
+      }
       if (!CO.payment) return 'Escoge un método de pago.';
+      if ($('#notes').value.length > 250) return 'La nota no puede pasar de 250 caracteres.';
     }
     return null;
   }

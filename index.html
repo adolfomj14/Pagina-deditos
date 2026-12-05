@@ -200,9 +200,9 @@
             <div class="delivery-result" id="deliveryResult"></div>
 
             <div class="grid-2">
-              <label class="field"><span>Dirección exacta *</span><input type="text" id="address" placeholder="Calle / Carrera # - " /></label>
-              <label class="field"><span>Barrio</span><input type="text" id="barrio" placeholder="Barrio" /></label>
-              <label class="field span-2"><span>Apto / casa / indicaciones</span><input type="text" id="addressRef" placeholder="Torre 3 apto 502, portería, casa esquinera..." /></label>
+              <label class="field"><span>Dirección exacta *</span><input type="text" id="address" maxlength="120" placeholder="Calle / Carrera # - " /></label>
+              <label class="field"><span>Barrio</span><input type="text" id="barrio" maxlength="60" placeholder="Barrio" /></label>
+              <label class="field span-2"><span>Apto / casa / indicaciones</span><input type="text" id="addressRef" maxlength="120" placeholder="Torre 3 apto 502, portería, casa esquinera..." /></label>
             </div>
           </div>
 
@@ -236,13 +236,13 @@
         <div class="card co-step" data-co="3">
           <h3 class="card-title">4. Tus datos y pago</h3>
           <div class="grid-2">
-            <label class="field"><span>Nombre *</span><input type="text" id="custName" placeholder="¿A nombre de quién?" /></label>
-            <label class="field"><span>Celular *</span><input type="tel" id="custPhone" placeholder="300 123 4567" /></label>
+            <label class="field"><span>Nombre *</span><input type="text" id="custName" maxlength="60" placeholder="¿A nombre de quién?" /></label>
+            <label class="field"><span>Celular *</span><input type="tel" id="custPhone" maxlength="15" inputmode="tel" placeholder="300 123 4567" /></label>
           </div>
           <p class="mini-label">Método de pago *</p>
           <div class="chips-wrap" id="payChips"></div>
           <div class="pay-info hidden" id="payInfoBox"></div>
-          <label class="field"><span>Notas del pedido</span><textarea id="notes" rows="2" placeholder="Ej: es un regalo, timbre dañado, llamar al llegar..."></textarea></label>
+          <label class="field"><span>Notas del pedido</span><textarea id="notes" rows="2" maxlength="250" placeholder="Ej: es un regalo, timbre dañado, llamar al llegar..."></textarea><small id="notesCount" style="text-align:right;color:var(--muted);font-size:.75rem">0 / 250</small></label>
           <input type="text" id="websiteTrap" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;opacity:0;height:0;width:0" />
         </div>
 
