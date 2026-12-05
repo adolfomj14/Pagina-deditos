@@ -426,7 +426,7 @@
     const todayDeditos = todayOrders.filter(o => o.status !== 'cancelado').reduce((s, o) => s + calcOrderDeditos(o).total, 0);
 
     document.title = pendingCount ? `(${pendingCount}) Nuevo · Admin Deditos Cali` : 'Admin · Deditos Cali';
-    $('#tabOrders').textContent = pendingCount ? `📋 Pedidos (${pendingCount} nuevo${pendingCount > 1 ? 's' : ''})` : '📋 Pedidos';
+    $('#tabOrders').innerHTML = `<span class="ti">📋</span><span>${pendingCount ? `Pedidos (${pendingCount})` : 'Pedidos'}</span>`;
 
     const banner = $('#newBanner');
     if (pendingCount) {
@@ -558,7 +558,7 @@
     const sum = arr => arr.reduce((s, x) => s + (x.stock_units || 0), 0);
     const lowCount = inventory.filter(x => (x.stock_units || 0) <= 20).length;
 
-    $('#tabInventory').textContent = lowCount ? `📦 Inventario (${lowCount} bajo)` : '📦 Inventario';
+    $('#tabInventory').innerHTML = `<span class="ti">📦</span><span>${lowCount ? `Stock (${lowCount})` : 'Inventario'}</span>`;
     $('#invKpis').innerHTML = `
       <div class="kpi accent"><small>Total Tradicionales</small><b>${sum(trad)}</b></div>
       <div class="kpi"><small>Total Mini</small><b>${sum(mini)}</b></div>
@@ -881,6 +881,15 @@
       } catch (e) { toast('No se conectó la impresora'); }
     };
   }
+
+  $('#gearBtn').onclick = e => {
+    e.stopPropagation();
+    $('#settingsMenu').classList.toggle('hidden');
+  };
+  document.addEventListener('click', e => {
+    const m = $('#settingsMenu');
+    if (m && !m.classList.contains('hidden') && !e.target.closest('.menu-wrap')) m.classList.add('hidden');
+  });
 
   $('#loginForm').onsubmit = async e => {
     e.preventDefault();

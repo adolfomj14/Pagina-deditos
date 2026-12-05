@@ -21,20 +21,20 @@
     button { font-family:inherit; cursor:pointer; }
     .hidden { display:none !important; }
 
-    .topbar { position:sticky; top:0; z-index:100; display:flex; align-items:center; justify-content:space-between; gap:.8rem; padding:.7rem clamp(1rem,4vw,2.5rem); background:#fff; border-bottom:1px solid #eadbcb; }
-    .brand { display:flex; align-items:center; gap:.6rem; font-family:'Fredoka',sans-serif; font-size:1.25rem; color:var(--brown-d); text-decoration:none; }
-    .brand img { width:38px; height:38px; border-radius:50%; border:2px solid var(--orange); }
+    .topbar { position:sticky; top:0; z-index:100; display:flex; align-items:center; justify-content:space-between; gap:.5rem; padding:.55rem clamp(.85rem,4vw,2rem); background:#fff; border-bottom:1px solid #eadbcb; }
+    .brand { display:flex; align-items:center; gap:.5rem; font-family:'Fredoka',sans-serif; font-size:1.15rem; color:var(--brown-d); text-decoration:none; }
+    .brand img { width:34px; height:34px; border-radius:50%; border:2px solid var(--orange); }
     .brand span b { color:var(--orange-d); }
-    .top-actions { display:flex; align-items:center; gap:.5rem; flex-wrap:wrap; }
-    .live-pill { display:inline-flex; align-items:center; gap:.4rem; font-size:.78rem; font-weight:600; background:#ecfdf3; color:#166534; padding:.35rem .7rem; border-radius:999px; }
-    .live-pill i { width:8px; height:8px; border-radius:50%; background:#22c55e; display:block; }
+    .top-actions { display:flex; align-items:center; gap:.45rem; }
+    .live-pill { display:inline-flex; align-items:center; gap:.35rem; font-size:.74rem; font-weight:600; background:#ecfdf3; color:#166534; padding:.28rem .6rem; border-radius:999px; }
+    .live-pill i { width:7px; height:7px; border-radius:50%; background:#22c55e; display:block; }
 
-    .btn { border:0; border-radius:999px; padding:.55rem 1rem; font-weight:600; font-size:.85rem; text-decoration:none; display:inline-flex; align-items:center; gap:.35rem; }
+    .btn { border:0; border-radius:999px; padding:.48rem .9rem; font-weight:600; font-size:.82rem; text-decoration:none; display:inline-flex; align-items:center; gap:.35rem; }
     .btn-primary { background:var(--orange); color:#fff; }
     .btn-primary:hover { background:var(--orange-d); }
     .btn-ghost { background:var(--cream); color:var(--brown); border:1px solid #eadbcb; }
 
-    .wrap { max-width:1200px; margin:0 auto; padding:1.5rem clamp(1rem,4vw,2rem) 3rem; }
+    .wrap { max-width:1200px; margin:0 auto; padding:1rem clamp(.85rem,4vw,2rem) 5.5rem; }
     .login-box { max-width:400px; margin:4rem auto; background:#fff; padding:2rem; border-radius:22px; box-shadow:0 14px 35px rgba(74,35,10,.12); }
     .login-box h1 { font-size:1.7rem; color:var(--brown-d); margin-bottom:.3rem; }
     .login-box p { color:var(--muted); font-size:.9rem; margin:0 0 1.3rem; }
@@ -95,9 +95,16 @@
     .oactions button.go { background:var(--orange); color:#fff; border-color:var(--orange); }
     .empty { text-align:center; padding:3rem 1rem; color:var(--muted); grid-column:1 / -1; }
 
-    .atabs { display:flex; gap:.5rem; margin-bottom:1.2rem; }
-    .atab { border:2px solid #eadbcb; background:#fff; color:var(--brown); padding:.55rem 1.1rem; border-radius:999px; font-weight:700; font-size:.88rem; }
-    .atab.active { background:var(--brown-d); color:#fff; border-color:var(--brown-d); }
+    .atabs { position:fixed; left:0; right:0; bottom:0; z-index:950; background:rgba(255,255,255,.97); backdrop-filter:blur(8px); border-top:1px solid #eadbcb; padding:.35rem .25rem calc(.35rem + env(safe-area-inset-bottom)); display:grid; grid-template-columns:repeat(5,1fr); gap:.2rem; margin:0; box-shadow:0 -6px 20px rgba(74,35,10,.08); }
+    .atab { border:0; background:transparent; color:var(--muted); padding:.35rem .15rem; border-radius:12px; font-weight:600; font-size:.7rem; display:flex; flex-direction:column; align-items:center; gap:.12rem; line-height:1.1; }
+    .atab .ti { font-size:1.15rem; }
+    .atab.active { background:#fff3e6; color:var(--orange-d); }
+    .menu-wrap { position:relative; }
+    .gear-btn { border:1px solid #eadbcb; background:var(--cream); color:var(--brown-d); border-radius:999px; width:32px; height:32px; display:grid; place-items:center; font-size:.95rem; padding:0; }
+    .gear-drop { position:absolute; top:calc(100% + 8px); right:0; min-width:205px; background:#fff; border:1px solid #eadbcb; border-radius:14px; box-shadow:0 12px 30px rgba(0,0,0,.16); padding:.4rem; display:flex; flex-direction:column; gap:.3rem; z-index:1100; }
+    .gear-drop .dock-btn { width:100%; text-align:left; border-radius:10px; padding:.55rem .75rem; font-size:.82rem; border:0; background:transparent; color:var(--brown-d); }
+    .gear-drop .dock-btn:hover { background:var(--cream); }
+    .gear-drop .dock-btn.primary { background:var(--orange); color:#fff; }
     .dedos-box { background:#fff8eb; border:1px solid #f5d8b8; border-radius:10px; padding:.55rem .75rem; font-size:.8rem; color:var(--brown-d); }
     .dedos-box b { color:var(--orange-d); }
     .inv-group { margin-bottom:1.8rem; }
@@ -159,7 +166,7 @@
     .omodal-bg { position:fixed; inset:0; z-index:2000; background:rgba(20,14,10,.6); backdrop-filter:blur(3px); display:grid; place-items:center; padding:1rem; overflow-y:auto; }
     .omodal { max-width:480px; width:100%; position:relative; }
     .omodal-x { position:absolute; top:-12px; right:-10px; width:34px; height:34px; border-radius:50%; border:0; background:var(--brown-d); color:#fff; font-weight:700; font-size:1rem; z-index:2; box-shadow:0 4px 12px rgba(0,0,0,.25); }
-    .toast { position:fixed; bottom:20px; left:50%; transform:translate(-50%,120%); background:var(--brown-d); color:#fff; padding:.65rem 1.1rem; border-radius:999px; font-size:.85rem; font-weight:600; z-index:999; transition:transform .25s; box-shadow:0 8px 20px rgba(0,0,0,.2); }
+    .toast { position:fixed; bottom:66px; left:50%; transform:translate(-50%,160%); background:var(--brown-d); color:#fff; padding:.6rem 1.05rem; border-radius:999px; font-size:.83rem; font-weight:600; z-index:999; transition:transform .25s; box-shadow:0 8px 20px rgba(0,0,0,.2); }
     .toast.show { transform:translate(-50%,0); }
     @media (max-width:600px) { .cal-day { min-height:58px; padding:.22rem; } .cal-pill { font-size:.6rem; } }
   </style>
@@ -171,12 +178,16 @@
       <span>Deditos <b>Admin</b></span>
     </a>
     <div class="top-actions hidden" id="topActions">
-      <span class="live-pill"><i></i> En vivo</span>
-      <button class="btn btn-primary hidden" id="installBtn">📲 Instalar App</button>
-      <button class="btn btn-ghost hidden" id="printerBtn">🔌 Impresora 58mm</button>
-      <button class="btn btn-ghost" id="notifyBtn">🔔 Avisos</button>
-      <button class="btn btn-ghost" id="soundBtn">🔊 Sonido: ON</button>
-      <button class="btn btn-ghost" id="logoutBtn">Salir</button>
+      <div class="menu-wrap">
+        <button class="gear-btn" id="gearBtn" aria-label="Opciones" title="Opciones">⚙️</button>
+        <div class="gear-drop hidden" id="settingsMenu">
+          <button class="dock-btn primary hidden" id="installBtn">📲 Instalar App</button>
+          <button class="dock-btn hidden" id="printerBtn">🔌 Impresora 58mm</button>
+          <button class="dock-btn" id="notifyBtn">🔔 Avisos</button>
+          <button class="dock-btn" id="soundBtn">🔊 Sonido: ON</button>
+        </div>
+      </div>
+      <button class="btn btn-ghost" id="logoutBtn" style="padding:.32rem .7rem;font-size:.76rem">Salir</button>
     </div>
   </header>
 
@@ -200,11 +211,11 @@
     <!-- Dashboard -->
     <section class="hidden" id="dashView">
       <div class="atabs">
-        <button class="atab active" id="tabOrders">📋 Pedidos</button>
-        <button class="atab" id="tabCalendar">📅 Calendario</button>
-        <button class="atab" id="tabInventory">📦 Inventario</button>
-        <button class="atab" id="tabMenu">⚙️ Menú</button>
-        <button class="atab" id="tabReport">📊 Reporte</button>
+        <button class="atab active" id="tabOrders"><span class="ti">📋</span><span>Pedidos</span></button>
+        <button class="atab" id="tabCalendar"><span class="ti">📅</span><span>Calendario</span></button>
+        <button class="atab" id="tabInventory"><span class="ti">📦</span><span>Inventario</span></button>
+        <button class="atab" id="tabMenu"><span class="ti">⚙️</span><span>Menú</span></button>
+        <button class="atab" id="tabReport"><span class="ti">📊</span><span>Reporte</span></button>
       </div>
       <div id="ordersPane">
         <div class="new-banner hidden" id="newBanner"></div>
