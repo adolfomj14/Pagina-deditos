@@ -24,7 +24,7 @@
     const sb = C.supabase;
     if (!sb || !sb.url || !sb.anonKey) return;
     try {
-      const r = await fetch(`${sb.url.replace(/\/$/, '')}/rest/v1/menu_overrides?id=eq.default&select=disabled_flavors,price_overrides`, {
+      const r = await fetch(`${sb.url.replace(/\/$/, '')}/rest/v1/menu_overrides?id=eq.default&select=disabled_flavors,price_overrides,payment_overrides`, {
         headers: { 'apikey': sb.anonKey, 'Authorization': `Bearer ${sb.anonKey}` }
       });
       if (!r.ok) return;
@@ -47,6 +47,19 @@
           if (box) box.price = num;
         }
       });
+      // Aplica métodos de pago activos y cuentas actualizadas desde Admin
+      const payOv = ov.payment_overrides || {};
+      if (Object.keys(payOv).length) {
+        C.business.paymentDetails = C.business.paymentDetails || {};
+        C.business.paymentMethods = C.business.paymentMethods.filter(m => !payOv[m] || payOv[m].enabled !== false);
+        Object.entries(payOv).forEach(([m, info]) => {
+          if (!info) return;
+          const prev = C.business.paymentDetails[m] || { label: m };
+          C.business.paymentDetails[m] = { label: prev.label || m, value: info.value != null ? info.value : (prev.value || ''), note: info.note != null ? info.note : (prev.note || '') };
+        });
+        if (CO.payment && !C.business.paymentMethods.includes(CO.payment)) CO.payment = null;
+        renderPayMethods();
+      }
       // Limpia sabores pausados que estuvieran seleccionados
       B.flavors = B.flavors.filter(id => !disabledFlavors.has(id));
       if (B.premium && disabledFlavors.has(B.premium)) B.premium = null;
@@ -765,7 +778,6 @@
   });
 
   /* ---------------- Pago ---------------- */
-  $('#payChips').innerHTML = C.business.paymentMethods.map(p => `<button class="chip" data-p="${p}">${p}</button>`).join('');
   function renderPayInfo() {
     const box = $('#payInfoBox');
     const det = CO.payment && C.business.paymentDetails && C.business.paymentDetails[CO.payment];
@@ -778,12 +790,17 @@
       catch (e) { toast(`Copia este dato: ${det.value}`); }
     };
   }
-  $$('#payChips .chip').forEach(b => b.onclick = () => {
-    CO.payment = b.dataset.p;
-    $$('#payChips .chip').forEach(x => x.classList.toggle('active', x === b));
+  function renderPayMethods() {
+    $('#payChips').innerHTML = C.business.paymentMethods.map(p => `<button class="chip ${CO.payment === p ? 'active' : ''}" data-p="${p}">${p}</button>`).join('');
+    $$('#payChips .chip').forEach(b => b.onclick = () => {
+      CO.payment = b.dataset.p;
+      $$('#payChips .chip').forEach(x => x.classList.toggle('active', x === b));
+      renderPayInfo();
+      renderSummary();
+    });
     renderPayInfo();
-    renderSummary();
-  });
+  }
+  renderPayMethods();
 
   /* =========================================================
      RESUMEN + WHATSAPP

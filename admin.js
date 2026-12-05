@@ -24,7 +24,7 @@
   let orders = [];
   let knownOrderIds = new Set();
   let inventory = [];
-  let menuOverrides = { disabled_flavors: [], price_overrides: {} };
+  let menuOverrides = { disabled_flavors: [], price_overrides: {}, payment_overrides: {} };
   let filter = 'todos';
   let invFilter = 'todos';
   let reportPeriod = 'hoy';
@@ -172,7 +172,8 @@
     if (!error && data) {
       menuOverrides = {
         disabled_flavors: Array.isArray(data.disabled_flavors) ? data.disabled_flavors : [],
-        price_overrides: data.price_overrides || {}
+        price_overrides: data.price_overrides || {},
+        payment_overrides: data.payment_overrides || {}
       };
       renderMenuAdmin();
     }
@@ -719,6 +720,7 @@
       id: 'default',
       disabled_flavors: menuOverrides.disabled_flavors,
       price_overrides: menuOverrides.price_overrides,
+      payment_overrides: menuOverrides.payment_overrides || {},
       updated_at: new Date().toISOString()
     });
     if (error) { alert('No se pudo guardar menú: ' + error.message); return; }
@@ -753,6 +755,24 @@
       });
     });
 
+    const payOv = menuOverrides.payment_overrides || {};
+    const payMethods = C.business.paymentMethods || [];
+    const payRowsHtml = payMethods.map(m => {
+      const cfgDet = (C.business.paymentDetails && C.business.paymentDetails[m]) || {};
+      const ov = payOv[m] || {};
+      const enabled = ov.enabled !== false;
+      const val = ov.value != null ? ov.value : (cfgDet.value || '');
+      const note = ov.note != null ? ov.note : (cfgDet.note || '');
+      return `<div class="price-row" style="flex-direction:column;align-items:stretch;gap:.45rem">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:.5rem">
+          <b>${esc(m)}</b>
+          <button type="button" class="tog-btn ${enabled ? '' : 'off'}" style="padding:.28rem .65rem;font-size:.76rem" data-pay-tog="${esc(m)}">${enabled ? '✅ Activo' : '⏸️ Pausado'}</button>
+        </div>
+        <input type="text" data-pay-val="${esc(m)}" value="${esc(val)}" placeholder="Número / cuenta / llave (opcional)" style="width:100%;text-align:left" />
+        <input type="text" data-pay-note="${esc(m)}" value="${esc(note)}" placeholder="Nota para el cliente (opcional)" style="width:100%;text-align:left;font-weight:400" />
+      </div>`;
+    }).join('');
+
     pane.innerHTML = `
       <div class="menu-sec">
         <h3>🧀 Activar o pausar sabores en la tienda</h3>
@@ -760,6 +780,13 @@
           const off = dis.has(f.id);
           return `<button class="tog-btn ${off ? 'off' : ''}" data-tog="${f.id}"><span>${f.emoji} ${f.name}</span><span>${off ? '⏸️ Pausado' : '✅ Activo'}</span></button>`;
         }).join('')}</div>
+      </div>
+      <div class="menu-sec">
+        <h3>💳 Métodos de pago y cuentas</h3>
+        <div class="price-grid">${payRowsHtml}</div>
+        <div style="margin-top:1rem;display:flex;justify-content:flex-end">
+          <button class="btn btn-primary" id="savePayBtn">💾 Guardar métodos de pago</button>
+        </div>
       </div>
       <div class="menu-sec">
         <h3>💲 Editar precios de cajas</h3>
@@ -775,6 +802,28 @@
       menuOverrides.disabled_flavors = [...dis];
       saveMenuOverrides();
     });
+    pane.querySelectorAll('[data-pay-tog]').forEach(b => b.onclick = () => {
+      const m = b.dataset.payTog;
+      const cur = (menuOverrides.payment_overrides && menuOverrides.payment_overrides[m]) || {};
+      const nextEnabled = cur.enabled === false;
+      menuOverrides.payment_overrides = { ...menuOverrides.payment_overrides, [m]: { ...cur, enabled: nextEnabled } };
+      saveMenuOverrides();
+    });
+    $('#savePayBtn').onclick = () => {
+      const nextPay = { ...(menuOverrides.payment_overrides || {}) };
+      payMethods.forEach(m => {
+        const valEl = pane.querySelector(`[data-pay-val="${CSS.escape(m)}"]`);
+        const noteEl = pane.querySelector(`[data-pay-note="${CSS.escape(m)}"]`);
+        const cur = nextPay[m] || {};
+        nextPay[m] = {
+          enabled: cur.enabled !== false,
+          value: valEl ? valEl.value.trim() : (cur.value || ''),
+          note: noteEl ? noteEl.value.trim() : (cur.note || '')
+        };
+      });
+      menuOverrides.payment_overrides = nextPay;
+      saveMenuOverrides();
+    };
     $('#savePricesBtn').onclick = () => {
       const next = {};
       pane.querySelectorAll('.price-row input[data-pk]').forEach(inp => {

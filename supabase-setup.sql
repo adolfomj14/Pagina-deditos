@@ -92,13 +92,16 @@ create table if not exists public.push_subscriptions (
   created_at timestamptz not null default now()
 );
 
--- 4b. Configuración dinámica del menú (pausar sabores y ajustar precios desde Admin)
+-- 4b. Configuración dinámica del menú (pausar sabores, ajustar precios y métodos de pago desde Admin)
 create table if not exists public.menu_overrides (
   id text primary key default 'default',
   disabled_flavors jsonb not null default '[]'::jsonb,
   price_overrides jsonb not null default '{}'::jsonb,
+  payment_overrides jsonb not null default '{}'::jsonb,
   updated_at timestamptz not null default now()
 );
+alter table public.menu_overrides
+  add column if not exists payment_overrides jsonb not null default '{}'::jsonb;
 insert into public.menu_overrides (id) values ('default') on conflict (id) do nothing;
 alter table public.menu_overrides enable row level security;
 
