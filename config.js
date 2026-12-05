@@ -23,7 +23,14 @@ window.DEDITOS_CONFIG = {
     minLeadHours: 2,      // mínimo de horas de anticipación para un pedido programado
     maxDaysAhead: 15,
     closedWeekdays: [],   // 0 = domingo, 1 = lunes ... ej. [0] para no atender domingos
-    paymentMethods: ["Nequi", "Daviplata", "Transferencia Bancolombia", "Efectivo contra entrega", "Breb"] // [PENDIENTE]
+    paymentMethods: ["Nequi", "Daviplata", "Transferencia Bancolombia", "Efectivo contra entrega", "Breb"], // [PENDIENTE]
+    // Datos que ve el cliente al elegir un método de pago (deja vacío "" si no aplica copiar)
+    paymentDetails: {
+      "Nequi": { label: "Número Nequi", value: "300 000 0000", note: "Envía el comprobante por WhatsApp." }, // [PENDIENTE]
+      "Daviplata": { label: "Número Daviplata", value: "300 000 0000", note: "Envía el comprobante por WhatsApp." }, // [PENDIENTE]
+      "Transferencia Bancolombia": { label: "Cuenta Ahorros Bancolombia", value: "000-000000-00", note: "Envía el comprobante por WhatsApp." }, // [PENDIENTE]
+      "Breb": { label: "Llave Bre-B", value: "@deditoscali", note: "Envía el comprobante por WhatsApp." } // [PENDIENTE]
+    }
   },
 
   // Mapa: pega aquí tu API key gratuita de Geoapify (si está vacía usa mapa estándar sin key)

@@ -10,12 +10,51 @@
   const byId = (arr, id) => arr.find(x => x.id === id);
   const LS_CART = 'deditos_cart_v1';
   const LS_CUST = 'deditos_customer_v1';
+  const LS_LAST = 'deditos_last_order_v1';
 
   /* ---------------- Estado ---------------- */
   const B = { step: 0, mode: 'fritos', size: 'tradicional', line: 'clasicos', combo: 1, flavors: [], premium: null, boxQty: null, count: 1, addons: {} };
   let cart = JSON.parse(localStorage.getItem(LS_CART) || '[]');
   const CO = { delivery: 'domicilio', latlng: null, km: null, zone: null, when: null, date: null, time: null, payment: null, addrTouched: false, asapAccepted: false };
   let coStep = 0;
+  let disabledFlavors = new Set();
+
+  // Carga sabores pausados y precios actualizados desde Admin (Supabase)
+  async function fetchMenuOverrides() {
+    const sb = C.supabase;
+    if (!sb || !sb.url || !sb.anonKey) return;
+    try {
+      const r = await fetch(`${sb.url.replace(/\/$/, '')}/rest/v1/menu_overrides?id=eq.default&select=disabled_flavors,price_overrides`, {
+        headers: { 'apikey': sb.anonKey, 'Authorization': `Bearer ${sb.anonKey}` }
+      });
+      if (!r.ok) return;
+      const rows = await r.json();
+      if (!rows || !rows[0]) return;
+      const ov = rows[0];
+      disabledFlavors = new Set(Array.isArray(ov.disabled_flavors) ? ov.disabled_flavors : []);
+      const po = ov.price_overrides || {};
+      Object.entries(po).forEach(([k, val]) => {
+        const num = +val;
+        if (!(num > 0)) return;
+        const parts = k.split(':');
+        if (parts[0] === 'premium' && parts.length === 4) {
+          const pf = byId(C.premiumFlavors, parts[1]);
+          const box = pf && pf.prices[parts[2]] && pf.prices[parts[2]].find(b => b.qty == parts[3]);
+          if (box) box.price = num;
+        } else if (parts.length === 3) {
+          const arr = C.boxes[parts[0]] && C.boxes[parts[0]][parts[1]];
+          const box = arr && arr.find(b => b.qty == parts[2]);
+          if (box) box.price = num;
+        }
+      });
+      // Limpia sabores pausados que estuvieran seleccionados
+      B.flavors = B.flavors.filter(id => !disabledFlavors.has(id));
+      if (B.premium && disabledFlavors.has(B.premium)) B.premium = null;
+      renderSizes();
+      renderCalc();
+      renderBuilder();
+    } catch (e) { /* usa precios locales de config.js */ }
+  }
 
   const STEPS = ['Preparación', 'Tamaño', 'Sabores', 'Cantidad', 'Extras'];
 
@@ -256,9 +295,10 @@
             : (n === 1 ? '✅ ¡Listo! Toca otro sabor si quieres cambiarlo.' : `✅ ¡Listo! Tu caja vendrá repartida en ${n} sabores.`)}</p>
           <div class="flavor-grid">${C.classicFlavors.map(f => {
             const idx = B.flavors.indexOf(f.id);
-            return `<button class="flavor-card ${idx >= 0 ? 'active' : ''}" data-v="${f.id}">
+            const off = disabledFlavors.has(f.id);
+            return `<button class="flavor-card ${idx >= 0 ? 'active' : ''} ${off ? 'disabled' : ''}" ${off ? 'disabled' : ''} data-v="${f.id}">
               <div class="fphoto" style="${f.photo ? `background-image:url('${f.photo}')` : `background:${f.color}`}">${f.photo ? '' : `<span>${f.emoji}</span>`}</div>
-              <span class="fname">${f.name}</span>
+              <span class="fname">${f.name}${off ? ' (Agotado)' : ''}</span>
               ${idx >= 0 ? `<span class="fbadge">${n > 1 ? idx + 1 : '✓'}</span>` : ''}
             </button>`;
           }).join('')}</div>`;
@@ -266,9 +306,10 @@
         inner = `<div class="info-banner">⭐ Los sabores premium vienen solo en tamaño tradicional y en cajas de un solo sabor (x10 o x25).</div>
           <div class="opt-grid">${C.premiumFlavors.map(p => {
             const pr = p.prices[B.mode];
-            return `<button class="opt flavor-opt ${B.premium === p.id ? 'active' : ''}" data-v="${p.id}">
+            const off = disabledFlavors.has(p.id);
+            return `<button class="opt flavor-opt ${B.premium === p.id ? 'active' : ''} ${off ? 'disabled' : ''}" ${off ? 'disabled' : ''} data-v="${p.id}">
               <span class="flavor-dot" style="background:${p.color}">${p.emoji.slice(0, 2)}</span>
-              <div><h4>${p.name}</h4><p>${pr.map(b => `x${b.qty} ${money(b.price)}`).join(' · ')}</p></div>
+              <div><h4>${p.name}${off ? ' (Agotado)' : ''}</h4><p>${pr.map(b => `x${b.qty} ${money(b.price)}`).join(' · ')}</p></div>
               <span class="check">✓</span></button>`;
           }).join('')}</div>`;
       }
@@ -718,7 +759,24 @@
 
   /* ---------------- Pago ---------------- */
   $('#payChips').innerHTML = C.business.paymentMethods.map(p => `<button class="chip" data-p="${p}">${p}</button>`).join('');
-  $$('#payChips .chip').forEach(b => b.onclick = () => { CO.payment = b.dataset.p; $$('#payChips .chip').forEach(x => x.classList.toggle('active', x === b)); renderSummary(); });
+  function renderPayInfo() {
+    const box = $('#payInfoBox');
+    const det = CO.payment && C.business.paymentDetails && C.business.paymentDetails[CO.payment];
+    if (!det || !det.value) { box.classList.add('hidden'); box.innerHTML = ''; return; }
+    box.classList.remove('hidden');
+    box.innerHTML = `<div><small>${det.label}</small><b>${det.value}</b>${det.note ? `<small>${det.note}</small>` : ''}</div>
+      <button type="button" class="copy-btn" id="copyPayBtn">📋 Copiar</button>`;
+    $('#copyPayBtn').onclick = async () => {
+      try { await navigator.clipboard.writeText(det.value); toast(`✅ Copiado: ${det.value}`); }
+      catch (e) { toast(`Copia este dato: ${det.value}`); }
+    };
+  }
+  $$('#payChips .chip').forEach(b => b.onclick = () => {
+    CO.payment = b.dataset.p;
+    $$('#payChips .chip').forEach(x => x.classList.toggle('active', x === b));
+    renderPayInfo();
+    renderSummary();
+  });
 
   /* =========================================================
      RESUMEN + WHATSAPP
@@ -876,6 +934,9 @@
       total: p + f,
       when_type: CO.when,
       when_text: whenText() || 'Entrega inmediata (espera confirmación por WhatsApp)',
+      scheduled_date: CO.when === 'programado' && CO.date
+        ? `${CO.date.getFullYear()}-${String(CO.date.getMonth() + 1).padStart(2, '0')}-${String(CO.date.getDate()).padStart(2, '0')}`
+        : (() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; })(),
       payment_method: CO.payment,
       notes: $('#notes').value.trim() || null,
       items: cart.map(i => ({ type: i.type, mode: i.mode || null, size: i.size || null, boxQty: i.boxQty || null, flavors: i.flavors || [], title: i.title, detail: i.detail || null, count: i.count, unit: i.unit, total: i.unit * i.count }))
@@ -916,6 +977,8 @@
     btn.disabled = true;
     const fallbackCode = 'DC-' + Date.now().toString().slice(-5);
     localStorage.setItem(LS_CUST, JSON.stringify({ name: $('#custName').value, phone: $('#custPhone').value, address: $('#address').value, barrio: $('#barrio').value, ref: $('#addressRef').value, latlng: CO.latlng }));
+    localStorage.setItem(LS_LAST, JSON.stringify(cart));
+    renderRepeatHero();
 
     const res = await saveOrderToSupabase(fallbackCode);
     if (!res.ok) {
@@ -1026,8 +1089,32 @@
   initMap();
   renderDelivery();
   renderAsapNote();
+  function repeatLastOrder() {
+    const last = JSON.parse(localStorage.getItem(LS_LAST) || 'null');
+    if (!last || !last.length) return;
+    cart = last.map(i => ({ ...i, key: i.key + '_' + Date.now().toString().slice(-3) }));
+    saveCart();
+    coStep = 0;
+    showView('pedido');
+    toast('🔄 ¡Último pedido cargado!');
+  }
+
+  function renderRepeatHero() {
+    const last = JSON.parse(localStorage.getItem(LS_LAST) || 'null');
+    const box = $('#repeatHeroBox');
+    if (!box) return;
+    if (!last || !last.length) { box.classList.add('hidden'); return; }
+    const summary = last.map(i => `${i.count}× ${i.title}`).slice(0, 2).join(' + ');
+    box.classList.remove('hidden');
+    box.innerHTML = `<div><small>Tu último pedido</small><b>${summary}</b></div>
+      <button type="button" class="btn btn-primary" id="repeatHeroBtn" style="padding:.5rem .95rem;font-size:.82rem">🔄 Repetir</button>`;
+    $('#repeatHeroBtn').onclick = repeatLastOrder;
+  }
+
   renderCart();
   restoreCustomer();
+  renderRepeatHero();
+  fetchMenuOverrides();
   const initialHash = location.hash.replace('#', '');
   showView(VIEWS.includes(initialHash) ? initialHash : 'inicio', false);
 })();

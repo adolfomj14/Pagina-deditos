@@ -24,11 +24,17 @@
   let orders = [];
   let knownOrderIds = new Set();
   let inventory = [];
+  let menuOverrides = { disabled_flavors: [], price_overrides: {} };
   let filter = 'todos';
   let invFilter = 'todos';
+  let reportPeriod = 'hoy';
+  let calDate = new Date();
+  let calSelectedDay = null;
+  let openModalOrderId = null;
   let soundOn = true;
   let channel = null;
   let pollTimer = null;
+  let serialPort = null;
 
   // Mapa de sabores desde config.js (fuente única para evitar conflictos)
   const flavorMeta = {};
@@ -125,7 +131,7 @@
     $('#loginView').classList.add('hidden');
     $('#dashView').classList.remove('hidden');
     $('#topActions').classList.remove('hidden');
-    await Promise.all([loadOrders(false), loadInventory()]);
+    await Promise.all([loadOrders(false), loadInventory(), loadMenuOverrides()]);
     await syncMenuFlavors(true);
     syncPushSubscription();
     subscribeRealtime();
@@ -159,6 +165,17 @@
     if (error) { console.error(error); return; }
     inventory = data || [];
     renderInventory();
+  }
+
+  async function loadMenuOverrides() {
+    const { data, error } = await sb.from('menu_overrides').select('*').eq('id', 'default').maybeSingle();
+    if (!error && data) {
+      menuOverrides = {
+        disabled_flavors: Array.isArray(data.disabled_flavors) ? data.disabled_flavors : [],
+        price_overrides: data.price_overrides || {}
+      };
+      renderMenuAdmin();
+    }
   }
 
   // Sincroniza automáticamente los sabores reales de config.js sin duplicados
@@ -276,7 +293,68 @@
     }
   }
 
-  function printComanda(o) {
+  async function printEscPos(o) {
+    if (!serialPort || !serialPort.writable) return false;
+    try {
+      const enc = new TextEncoder();
+      const clean = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+      const line = (s = '') => clean(s) + '\n';
+      const sep = '--------------------------------\n';
+      const dt = new Date(o.created_at).toLocaleString('es-CO', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+      const dInfo = calcOrderDeditos(o);
+      const addrFull = [o.address, o.barrio].filter(Boolean).join(', ');
+
+      const chunks = [];
+      const pushBytes = arr => chunks.push(new Uint8Array(arr));
+      const pushText = txt => chunks.push(enc.encode(txt));
+
+      pushBytes([0x1B, 0x40]); // Init
+      pushBytes([0x1B, 0x61, 0x01]); // Center
+      pushBytes([0x1B, 0x45, 0x01]); // Bold
+      pushText(line(C.business.name || 'DEDITOS CALI'));
+      pushText(line(`COMANDA #${o.order_code}`));
+      pushBytes([0x1B, 0x45, 0x00]); // Bold off
+      pushText(line(dt));
+      pushBytes([0x1B, 0x61, 0x00]); // Left
+      pushText(sep);
+
+      (o.items || []).forEach(i => {
+        pushBytes([0x1B, 0x45, 0x01]);
+        pushText(line(`${i.count}x ${i.title} ${money(i.total)}`));
+        pushBytes([0x1B, 0x45, 0x00]);
+        if (i.detail) pushText(line(`  ${i.detail}`));
+      });
+      if (dInfo.total) pushText(line(`Total dedos: ${dInfo.total}`));
+      pushText(sep);
+      pushText(line(`Subtotal: ${money(o.products_total)}`));
+      pushText(line(`Domicilio: ${money(o.delivery_fee)}`));
+      pushBytes([0x1B, 0x45, 0x01]);
+      pushText(line(`TOTAL: ${money(o.total)}`));
+      pushBytes([0x1B, 0x45, 0x00]);
+      pushText(sep);
+      pushText(line(`Dir: ${addrFull}`));
+      if (o.address_ref) pushText(line(`Ref: ${o.address_ref}`));
+      pushText(line(`Para: ${o.when_text}`));
+      pushText(line(`Pago: ${o.payment_method}`));
+      pushText(line(`Cliente: ${o.customer_name} ${o.customer_phone}`));
+      if (o.notes) pushText(line(`Notas: ${o.notes}`));
+      pushText('\n\n\n');
+      pushBytes([0x1D, 0x56, 0x41, 0x10]); // Cut
+
+      const writer = serialPort.writable.getWriter();
+      for (const ch of chunks) await writer.write(ch);
+      writer.releaseLock();
+      toast('🖨️ Comanda enviada a impresora 58mm');
+      return true;
+    } catch (e) {
+      serialPort = null;
+      $('#printerBtn').textContent = '🔌 Impresora 58mm';
+      return false;
+    }
+  }
+
+  async function printComanda(o) {
+    if (serialPort && await printEscPos(o)) return;
     const dt = new Date(o.created_at).toLocaleString('es-CO', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
     const dInfo = calcOrderDeditos(o);
     const dParts = Object.entries(dInfo.byKey).map(([k, qty]) => {
@@ -393,7 +471,7 @@
       ) || null;
     }
 
-    $('#ordersGrid').innerHTML = list.map(o => {
+    window._orderCardHtml = o => {
       const dt = new Date(o.created_at);
       const timeStr = dt.toLocaleString('es-CO', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
       const itemsHtml = (o.items || []).map(i => `<div class="oitem"><b>${i.count} × ${esc(i.title)}</b> — ${money(i.total)}${i.detail ? `<small>${esc(i.detail)}</small>` : ''}</div>`).join('');
@@ -445,22 +523,33 @@
           ${o.status !== 'cancelado' && o.status !== 'entregado' ? `<button data-id="${o.id}" data-s="cancelado">✖ Cancelar</button>` : ''}
         </div>
       </article>`;
-    }).join('');
+    };
 
-    document.querySelectorAll('.oactions button[data-s], .conflict-actions button[data-s]').forEach(b => b.onclick = () => setStatus(b.dataset.id, b.dataset.s, b));
-    document.querySelectorAll('.conflict-actions button[data-valid]').forEach(b => b.onclick = async () => {
-      b.disabled = true;
-      const { error } = await sb.from('orders').update({ duplicate_reviewed: true }).eq('id', b.dataset.valid);
-      if (error) { b.disabled = false; alert(error.message); return; }
-      const ord = orders.find(x => x.id === b.dataset.valid);
-      if (ord) ord.duplicate_reviewed = true;
-      toast('✅ Marcado como pedido válido');
-      render();
-    });
-    document.querySelectorAll('.oactions button[data-print]').forEach(b => b.onclick = () => {
-      const o = orders.find(x => x.id === b.dataset.print);
-      if (o) printComanda(o);
-    });
+    window._bindOrderActions = root => {
+      root.querySelectorAll('.oactions button[data-s], .conflict-actions button[data-s]').forEach(b => b.onclick = () => setStatus(b.dataset.id, b.dataset.s, b));
+      root.querySelectorAll('.conflict-actions button[data-valid]').forEach(b => b.onclick = async () => {
+        b.disabled = true;
+        const { error } = await sb.from('orders').update({ duplicate_reviewed: true }).eq('id', b.dataset.valid);
+        if (error) { b.disabled = false; alert(error.message); return; }
+        const ord = orders.find(x => x.id === b.dataset.valid);
+        if (ord) ord.duplicate_reviewed = true;
+        toast('✅ Marcado como pedido válido');
+        render();
+      });
+      root.querySelectorAll('.oactions button[data-print]').forEach(b => b.onclick = () => {
+        const o = orders.find(x => x.id === b.dataset.print);
+        if (o) printComanda(o);
+      });
+    };
+
+    $('#ordersGrid').innerHTML = list.map(window._orderCardHtml).join('');
+    window._bindOrderActions($('#ordersGrid'));
+    renderCalendar();
+    renderReport();
+    if (openModalOrderId) {
+      const cur = orders.find(x => x.id === openModalOrderId);
+      if (cur) { $('#orderModalBody').innerHTML = window._orderCardHtml(cur); window._bindOrderActions($('#orderModalBody')); }
+    }
   }
 
   function renderInventory() {
@@ -553,14 +642,245 @@
     });
   }
 
+  // ---------------- Calendario de pedidos + Modal ----------------
+  function orderDateKey(o) {
+    if (o.scheduled_date) return String(o.scheduled_date).slice(0, 10);
+    const d = new Date(o.created_at);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+
+  function openOrderModal(orderId) {
+    const o = orders.find(x => x.id === orderId);
+    if (!o || !window._orderCardHtml) return;
+    openModalOrderId = orderId;
+    $('#orderModalBody').innerHTML = window._orderCardHtml(o);
+    window._bindOrderActions($('#orderModalBody'));
+    $('#orderModal').classList.remove('hidden');
+  }
+  $('#closeOrderModal').onclick = () => { openModalOrderId = null; $('#orderModal').classList.add('hidden'); };
+  $('#orderModal').onclick = e => { if (e.target === $('#orderModal')) { openModalOrderId = null; $('#orderModal').classList.add('hidden'); } };
+
+  function renderCalendar() {
+    const y = calDate.getFullYear(), m = calDate.getMonth();
+    const todayD = new Date();
+    const todayKey = `${todayD.getFullYear()}-${String(todayD.getMonth() + 1).padStart(2, '0')}-${String(todayD.getDate()).padStart(2, '0')}`;
+    if (!calSelectedDay) calSelectedDay = todayKey;
+
+    $('#calTitle').textContent = new Date(y, m, 1).toLocaleString('es-CO', { month: 'long', year: 'numeric' });
+    const byDay = {};
+    orders.filter(o => o.status !== 'cancelado').forEach(o => {
+      const k = orderDateKey(o);
+      if (!byDay[k]) byDay[k] = [];
+      byDay[k].push(o);
+    });
+
+    const firstDow = (new Date(y, m, 1).getDay() + 6) % 7; // Lunes = 0
+    const daysInMonth = new Date(y, m + 1, 0).getDate();
+    const dows = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'].map(d => `<div class="cal-dow">${d}</div>`).join('');
+    let cells = dows + '<div class="cal-day empty"></div>'.repeat(firstDow);
+
+    for (let day = 1; day <= daysInMonth; day++) {
+      const k = `${y}-${String(m + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+      const list = byDay[k] || [];
+      const pills = list.slice(0, 3).map(o =>
+        `<div class="cal-pill st-${esc(o.status)}" data-open="${esc(o.id)}">#${esc(o.order_code)} ${esc(o.customer_name.split(' ')[0])}</div>`
+      ).join('') + (list.length > 3 ? `<div class="cal-pill">+${list.length - 3} más</div>` : '');
+      cells += `<div class="cal-day ${k === todayKey ? 'today' : ''} ${k === calSelectedDay ? 'sel' : ''}" data-day="${k}">
+        <div class="cal-num"><span>${day}</span>${list.length ? `<span class="cal-cnt">${list.length}</span>` : ''}</div>
+        ${pills}
+      </div>`;
+    }
+    $('#calGrid').innerHTML = cells;
+
+    document.querySelectorAll('#calGrid .cal-pill[data-open]').forEach(p => p.onclick = e => {
+      e.stopPropagation();
+      openOrderModal(p.dataset.open);
+    });
+    document.querySelectorAll('#calGrid .cal-day[data-day]').forEach(c => c.onclick = () => {
+      calSelectedDay = c.dataset.day;
+      renderCalendar();
+    });
+
+    const dayList = byDay[calSelectedDay] || [];
+    $('#calDayTitle').textContent = `Pedidos del ${calSelectedDay} (${dayList.length})`;
+    if (window._orderCardHtml) {
+      $('#calDayOrders').innerHTML = dayList.length
+        ? dayList.map(window._orderCardHtml).join('')
+        : '<div class="empty">No hay pedidos para esta fecha.</div>';
+      window._bindOrderActions($('#calDayOrders'));
+    }
+  }
+  $('#calPrev').onclick = () => { calDate.setMonth(calDate.getMonth() - 1); renderCalendar(); };
+  $('#calNext').onclick = () => { calDate.setMonth(calDate.getMonth() + 1); renderCalendar(); };
+
+  // ---------------- Menú y Precios dinámicos ----------------
+  async function saveMenuOverrides() {
+    const { error } = await sb.from('menu_overrides').upsert({
+      id: 'default',
+      disabled_flavors: menuOverrides.disabled_flavors,
+      price_overrides: menuOverrides.price_overrides,
+      updated_at: new Date().toISOString()
+    });
+    if (error) { alert('No se pudo guardar menú: ' + error.message); return; }
+    toast('✅ Menú y precios actualizados en la tienda');
+    renderMenuAdmin();
+  }
+
+  function renderMenuAdmin() {
+    const pane = $('#menuPane');
+    if (!pane) return;
+    const dis = new Set(menuOverrides.disabled_flavors || []);
+    const po = menuOverrides.price_overrides || {};
+    const allFlavors = [...(C.classicFlavors || []), ...(C.premiumFlavors || [])];
+
+    const boxInputs = [];
+    ['fritos', 'congelados'].forEach(mode => {
+      ['tradicional', 'mini'].forEach(sz => {
+        (C.boxes[mode][sz] || []).forEach(b => {
+          const k = `${mode}:${sz}:${b.qty}`;
+          const val = po[k] != null ? po[k] : b.price;
+          boxInputs.push(`<div class="price-row"><span>${mode === 'fritos' ? '🔥' : '❄️'} ${sz === 'mini' ? 'Mini' : 'Trad.'} x${b.qty}</span><input type="number" min="1000" step="500" data-pk="${k}" value="${val}" /></div>`);
+        });
+      });
+    });
+    (C.premiumFlavors || []).forEach(pf => {
+      ['fritos', 'congelados'].forEach(mode => {
+        (pf.prices[mode] || []).forEach(b => {
+          const k = `premium:${pf.id}:${mode}:${b.qty}`;
+          const val = po[k] != null ? po[k] : b.price;
+          boxInputs.push(`<div class="price-row"><span>⭐ ${pf.name} ${mode === 'fritos' ? 'Frito' : 'Cong.'} x${b.qty}</span><input type="number" min="1000" step="500" data-pk="${k}" value="${val}" /></div>`);
+        });
+      });
+    });
+
+    pane.innerHTML = `
+      <div class="menu-sec">
+        <h3>🧀 Activar o pausar sabores en la tienda</h3>
+        <div class="tog-grid">${allFlavors.map(f => {
+          const off = dis.has(f.id);
+          return `<button class="tog-btn ${off ? 'off' : ''}" data-tog="${f.id}"><span>${f.emoji} ${f.name}</span><span>${off ? '⏸️ Pausado' : '✅ Activo'}</span></button>`;
+        }).join('')}</div>
+      </div>
+      <div class="menu-sec">
+        <h3>💲 Editar precios de cajas</h3>
+        <div class="price-grid">${boxInputs.join('')}</div>
+        <div style="margin-top:1rem;display:flex;justify-content:flex-end">
+          <button class="btn btn-primary" id="savePricesBtn">💾 Guardar precios</button>
+        </div>
+      </div>`;
+
+    pane.querySelectorAll('.tog-btn[data-tog]').forEach(b => b.onclick = () => {
+      const id = b.dataset.tog;
+      if (dis.has(id)) dis.delete(id); else dis.add(id);
+      menuOverrides.disabled_flavors = [...dis];
+      saveMenuOverrides();
+    });
+    $('#savePricesBtn').onclick = () => {
+      const next = {};
+      pane.querySelectorAll('.price-row input[data-pk]').forEach(inp => {
+        const v = Math.round(+inp.value);
+        if (v > 0) next[inp.dataset.pk] = v;
+      });
+      menuOverrides.price_overrides = next;
+      saveMenuOverrides();
+    };
+  }
+
+  // ---------------- Reporte / Cierre + Exportar CSV ----------------
+  function renderReport() {
+    const pane = $('#reportPane');
+    if (!pane) return;
+    const now = new Date();
+    const todayStr = now.toDateString();
+    const ym = `${now.getFullYear()}-${now.getMonth()}`;
+    const valid = orders.filter(o => o.status !== 'cancelado').filter(o => {
+      const d = new Date(o.created_at);
+      if (reportPeriod === 'hoy') return d.toDateString() === todayStr;
+      if (reportPeriod === 'mes') return `${d.getFullYear()}-${d.getMonth()}` === ym;
+      return true;
+    });
+
+    const totalSales = valid.reduce((s, o) => s + (o.total || 0), 0);
+    const totalDelivery = valid.reduce((s, o) => s + (o.delivery_fee || 0), 0);
+    const totalDeditos = valid.reduce((s, o) => s + calcOrderDeditos(o).total, 0);
+
+    const byPay = {};
+    const byFlavor = {};
+    valid.forEach(o => {
+      byPay[o.payment_method] = (byPay[o.payment_method] || 0) + (o.total || 0);
+      Object.entries(calcOrderDeditos(o).byKey).forEach(([k, q]) => {
+        const fid = k.split(':')[1];
+        const name = (flavorMeta[fid] && flavorMeta[fid].name) || fid;
+        byFlavor[name] = (byFlavor[name] || 0) + q;
+      });
+    });
+
+    const payRows = Object.entries(byPay).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<div class="rep-row"><span>${esc(k)}</span><b>${money(v)}</b></div>`).join('') || '<p style="color:var(--muted);font-size:.85rem">Sin datos</p>';
+    const flavRows = Object.entries(byFlavor).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<div class="rep-row"><span>${esc(k)}</span><b>${v} deditos</b></div>`).join('') || '<p style="color:var(--muted);font-size:.85rem">Sin datos</p>';
+
+    pane.innerHTML = `
+      <div class="inv-toolbar">
+        <div class="filters" style="margin:0">
+          <button class="chip ${reportPeriod === 'hoy' ? 'active' : ''}" data-rp="hoy">Hoy</button>
+          <button class="chip ${reportPeriod === 'mes' ? 'active' : ''}" data-rp="mes">Este mes</button>
+          <button class="chip ${reportPeriod === 'todo' ? 'active' : ''}" data-rp="todo">Todo</button>
+        </div>
+        <button class="btn btn-primary" id="exportCsvBtn">📥 Descargar CSV (Excel)</button>
+      </div>
+      <div class="kpis">
+        <div class="kpi accent"><small>Ventas</small><b>${money(totalSales)}</b></div>
+        <div class="kpi"><small>Pedidos válidos</small><b>${valid.length}</b></div>
+        <div class="kpi"><small>Total deditos</small><b>${totalDeditos}</b></div>
+        <div class="kpi"><small>En domicilios</small><b>${money(totalDelivery)}</b></div>
+      </div>
+      <div class="rep-grid">
+        <div class="rep-card"><h3>💳 Por método de pago</h3>${payRows}</div>
+        <div class="rep-card"><h3>🥢 Deditos por sabor</h3>${flavRows}</div>
+      </div>`;
+
+    pane.querySelectorAll('[data-rp]').forEach(b => b.onclick = () => { reportPeriod = b.dataset.rp; renderReport(); });
+    $('#exportCsvBtn').onclick = () => {
+      const q = v => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`;
+      const headers = ['Orden', 'Fecha', 'Estado', 'Cliente', 'Celular', 'Direccion', 'Barrio', 'Zona', 'Productos', 'Subtotal', 'Domicilio', 'Total', 'Pago', 'Entrega'];
+      const lines = [headers.join(',')].concat(valid.map(o => {
+        const itemsTxt = (o.items || []).map(i => `${i.count}x ${i.title}${i.detail ? ' (' + i.detail + ')' : ''}`).join(' | ');
+        return [o.order_code, o.created_at, o.status, o.customer_name, o.customer_phone, o.address, o.barrio || '', o.zone_name || '', itemsTxt, o.products_total, o.delivery_fee, o.total, o.payment_method, o.when_text].map(q).join(',');
+      }));
+      const blob = new Blob(['\uFEFF' + lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `deditos-cali-${reportPeriod}.csv`;
+      a.click();
+    };
+  }
+
   function switchTab(t) {
-    $('#tabOrders').classList.toggle('active', t === 'orders');
-    $('#tabInventory').classList.toggle('active', t === 'inventory');
-    $('#ordersPane').classList.toggle('hidden', t !== 'orders');
-    $('#inventoryPane').classList.toggle('hidden', t !== 'inventory');
+    const mapTabs = { orders: ['#tabOrders', '#ordersPane'], calendar: ['#tabCalendar', '#calendarPane'], inventory: ['#tabInventory', '#inventoryPane'], menu: ['#tabMenu', '#menuPane'], report: ['#tabReport', '#reportPane'] };
+    Object.entries(mapTabs).forEach(([k, [btn, pane]]) => {
+      $(btn).classList.toggle('active', k === t);
+      $(pane).classList.toggle('hidden', k !== t);
+    });
+    if (t === 'calendar') renderCalendar();
+    if (t === 'menu') renderMenuAdmin();
+    if (t === 'report') renderReport();
   }
   $('#tabOrders').onclick = () => switchTab('orders');
+  $('#tabCalendar').onclick = () => switchTab('calendar');
   $('#tabInventory').onclick = () => switchTab('inventory');
+  $('#tabMenu').onclick = () => switchTab('menu');
+  $('#tabReport').onclick = () => switchTab('report');
+
+  if ('serial' in navigator) {
+    $('#printerBtn').classList.remove('hidden');
+    $('#printerBtn').onclick = async () => {
+      try {
+        serialPort = await navigator.serial.requestPort();
+        await serialPort.open({ baudRate: 9600 });
+        $('#printerBtn').textContent = '🖨️ Impresora: Lista';
+        toast('✅ Impresora térmica 58mm conectada');
+      } catch (e) { toast('No se conectó la impresora'); }
+    };
+  }
 
   $('#loginForm').onsubmit = async e => {
     e.preventDefault();
@@ -571,7 +891,6 @@
     else showDash();
   };
   $('#logoutBtn').onclick = async () => { await sb.auth.signOut(); showLogin(); };
-  $('#refreshBtn').onclick = () => { loadOrders(); loadInventory(); };
   $('#soundBtn').onclick = () => {
     soundOn = !soundOn;
     $('#soundBtn').textContent = soundOn ? '🔊 Sonido: ON' : '🔇 Sonido: OFF';

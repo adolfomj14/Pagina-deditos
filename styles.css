@@ -211,6 +211,7 @@ input[type=range] { width: 100%; accent-color: var(--orange); margin: 1rem 0; he
 .flavor-card { position: relative; background: var(--char-2); border: 2px solid #3d332c; border-radius: 16px; padding: .55rem; color: #fff; text-align: center; display: flex; flex-direction: column; gap: .5rem; transition: .15s; }
 .flavor-card:hover { border-color: #7a5a44; transform: translateY(-2px); }
 .flavor-card.active { border-color: var(--orange); background: #3b2617; box-shadow: 0 0 0 3px rgba(243, 122, 31, .2); }
+.flavor-card.disabled { opacity: .4; pointer-events: none; filter: grayscale(.6); }
 .fphoto { width: 100%; aspect-ratio: 1 / 1; border-radius: 12px; background-size: cover; background-position: center; display: grid; place-items: center; font-size: 2.6rem; }
 .fname { font-family: var(--font-title); font-size: 1rem; padding-bottom: .2rem; }
 .fstock { font-size: .7rem; font-weight: 700; color: #fcd34d; background: rgba(245, 158, 11, .18); padding: .15rem .5rem; border-radius: 999px; align-self: center; }
@@ -334,6 +335,13 @@ input:focus, textarea:focus { outline: none; border-color: var(--orange); }
 .asap-alert p { margin: .35rem 0 .7rem; }
 .asap-check { display: flex; align-items: flex-start; gap: .6rem; background: #fff; border: 1.5px solid #f3c89a; border-radius: 12px; padding: .65rem .75rem; cursor: pointer; font-weight: 600; font-size: .84rem; color: var(--brown-d); }
 .asap-check input { width: 20px; height: 20px; accent-color: var(--orange); margin-top: 1px; flex-shrink: 0; }
+.pay-info { margin: .65rem 0 .9rem; background: #fff8eb; border: 1.5px solid #f3c89a; border-radius: 14px; padding: .8rem .95rem; display: flex; align-items: center; justify-content: space-between; gap: .7rem; flex-wrap: wrap; }
+.pay-info small { display: block; color: var(--muted); font-size: .78rem; }
+.pay-info b { font-family: var(--font-title); font-size: 1.15rem; color: var(--brown-d); }
+.copy-btn { border: 0; background: var(--orange); color: #fff; border-radius: 999px; padding: .42rem .9rem; font-weight: 700; font-size: .8rem; }
+.repeat-box { margin: .9rem 0; background: #fff; border: 2px solid var(--orange-l); border-radius: 16px; padding: .75rem 1rem; display: flex; align-items: center; justify-content: space-between; gap: .8rem; box-shadow: 0 6px 18px rgba(74, 35, 10, .07); }
+.repeat-box small { display: block; color: var(--muted); font-size: .78rem; }
+.repeat-box b { color: var(--brown-d); font-size: .92rem; }
 
 /* ---------- Modal agregado al carrito ---------- */
 .modal-backdrop { position: fixed; inset: 0; z-index: 2500; background: rgba(20, 14, 10, .65); backdrop-filter: blur(4px); display: grid; place-items: center; padding: 1rem; }

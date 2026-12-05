@@ -23,6 +23,7 @@ create table if not exists public.orders (
   total integer not null,
   when_type text not null default 'asap',
   when_text text not null,
+  scheduled_date date,
   payment_method text not null,
   notes text,
   items jsonb not null default '[]'::jsonb,
@@ -35,6 +36,8 @@ alter table public.orders
   add column if not exists inventory_deducted boolean not null default false;
 alter table public.orders
   add column if not exists duplicate_reviewed boolean not null default false;
+alter table public.orders
+  add column if not exists scheduled_date date;
 
 create index if not exists orders_created_at_idx
   on public.orders (created_at desc);
@@ -88,6 +91,16 @@ create table if not exists public.push_subscriptions (
   user_id uuid references auth.users(id) on delete cascade,
   created_at timestamptz not null default now()
 );
+
+-- 4b. Configuración dinámica del menú (pausar sabores y ajustar precios desde Admin)
+create table if not exists public.menu_overrides (
+  id text primary key default 'default',
+  disabled_flavors jsonb not null default '[]'::jsonb,
+  price_overrides jsonb not null default '{}'::jsonb,
+  updated_at timestamptz not null default now()
+);
+insert into public.menu_overrides (id) values ('default') on conflict (id) do nothing;
+alter table public.menu_overrides enable row level security;
 
 -- 5. Numeración mensual secuencial (001, 002, ... reinicia cada mes)
 create table if not exists public.monthly_counters (
@@ -176,7 +189,7 @@ begin
     order_code, status, customer_name, customer_phone,
     address, barrio, address_ref, lat, lng, zone_name,
     distance_km, delivery_fee, products_total, total,
-    when_type, when_text, payment_method, notes, items
+    when_type, when_text, scheduled_date, payment_method, notes, items
   ) values (
     '000',
     'nuevo',
@@ -194,6 +207,7 @@ begin
     (p->>'total')::integer,
     coalesce(p->>'when_type', 'asap'),
     left(trim(coalesce(p->>'when_text', '')), 120),
+    nullif(trim(coalesce(p->>'scheduled_date', '')), '')::date,
     left(trim(coalesce(p->>'payment_method', '')), 60),
     nullif(left(trim(coalesce(p->>'notes', '')), 400), ''),
     coalesce(p->'items', '[]'::jsonb)
@@ -273,6 +287,20 @@ create policy "keepalive_select"
   for select
   to anon, authenticated
   using (true);
+
+-- Todos leen menu_overrides; solo Admin autenticado edita
+drop policy if exists "clientes_leen_menu" on public.menu_overrides;
+create policy "clientes_leen_menu"
+  on public.menu_overrides for select
+  to anon, authenticated
+  using (true);
+
+drop policy if exists "admin_edita_menu" on public.menu_overrides;
+create policy "admin_edita_menu"
+  on public.menu_overrides for all
+  to authenticated
+  using (true)
+  with check (true);
 
 -- Solo el Admin autenticado gestiona sus suscripciones Push
 drop policy if exists "admin_push_subs" on public.push_subscriptions;
