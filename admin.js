@@ -22,11 +22,13 @@
 
   const sb = window.supabase.createClient(C.supabase.url, C.supabase.anonKey);
   let orders = [];
+  let knownOrderIds = new Set();
   let inventory = [];
   let filter = 'todos';
   let invFilter = 'todos';
   let soundOn = true;
   let channel = null;
+  let pollTimer = null;
 
   // Mapa de sabores desde config.js (fuente única para evitar conflictos)
   const flavorMeta = {};
@@ -116,22 +118,39 @@
     $('#dashView').classList.add('hidden');
     $('#topActions').classList.add('hidden');
     if (channel) { sb.removeChannel(channel); channel = null; }
+    if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
   }
 
   async function showDash() {
     $('#loginView').classList.add('hidden');
     $('#dashView').classList.remove('hidden');
     $('#topActions').classList.remove('hidden');
-    await Promise.all([loadOrders(), loadInventory()]);
+    await Promise.all([loadOrders(false), loadInventory()]);
     await syncMenuFlavors(true);
     syncPushSubscription();
     subscribeRealtime();
+    if (!pollTimer) {
+      // Respaldo cada 12s por si el celular suspende el WebSocket de Realtime
+      pollTimer = setInterval(() => {
+        if (document.visibilityState === 'visible') loadOrders(true);
+      }, 12000);
+    }
   }
 
-  async function loadOrders() {
+  async function loadOrders(detectNew = false) {
     const { data, error } = await sb.from('orders').select('*').order('created_at', { ascending: false }).limit(120);
     if (error) { console.error(error); return; }
-    orders = data || [];
+    const rows = data || [];
+    if (detectNew && knownOrderIds.size) {
+      const incoming = rows.filter(o => !knownOrderIds.has(o.id) && o.status === 'nuevo');
+      if (incoming.length) {
+        playChime();
+        incoming.forEach(o => notifyNewOrder(o));
+        toast(`🔔 ${incoming.length === 1 ? `Nuevo pedido #${incoming[0].order_code}` : `${incoming.length} pedidos nuevos`}`);
+      }
+    }
+    rows.forEach(o => knownOrderIds.add(o.id));
+    orders = rows;
     render();
   }
 
@@ -171,6 +190,7 @@
     channel = sb.channel('admin-live')
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'orders' }, payload => {
         if (!orders.some(o => o.id === payload.new.id)) {
+          knownOrderIds.add(payload.new.id);
           orders.unshift(payload.new);
           playChime();
           notifyNewOrder(payload.new);
@@ -186,8 +206,29 @@
       .on('postgres_changes', { event: '*', schema: 'public', table: 'inventory' }, () => {
         loadInventory();
       })
-      .subscribe();
+      .subscribe(status => {
+        if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+          if (channel) { sb.removeChannel(channel); channel = null; }
+          setTimeout(() => { if (!$('#dashView').classList.contains('hidden')) subscribeRealtime(); }, 3000);
+        }
+      });
   }
+
+  // Al volver a la app o recuperar internet en el celular, sincroniza al instante
+  function syncOnResume() {
+    if ($('#dashView').classList.contains('hidden')) return;
+    loadOrders(true);
+    loadInventory();
+    if (!channel) subscribeRealtime();
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      requestWakeLock();
+      syncOnResume();
+    }
+  });
+  window.addEventListener('focus', syncOnResume);
+  window.addEventListener('online', syncOnResume);
 
   // Descuenta (-1) o devuelve (+1) los deditos de un pedido al inventario
   async function adjustInventoryForOrder(order, direction) {
@@ -558,26 +599,28 @@
 
   async function syncPushSubscription() {
     const pub = C.supabase && C.supabase.pushPublicKey;
-    if (!pub || !swReg || !('PushManager' in window) || Notification.permission !== 'granted') return;
+    if (!pub || !('serviceWorker' in navigator) || !('PushManager' in window) || Notification.permission !== 'granted') return false;
     try {
+      const reg = swReg || await navigator.serviceWorker.ready;
       const { data: { session } } = await sb.auth.getSession();
-      if (!session) return;
-      let sub = await swReg.pushManager.getSubscription();
+      if (!session || !reg) return false;
+      let sub = await reg.pushManager.getSubscription();
       if (!sub) {
-        sub = await swReg.pushManager.subscribe({
+        sub = await reg.pushManager.subscribe({
           userVisibleOnly: true,
           applicationServerKey: urlBase64ToUint8Array(pub)
         });
       }
       const json = sub.toJSON();
-      if (!json.endpoint || !json.keys) return;
-      await sb.from('push_subscriptions').upsert({
+      if (!json.endpoint || !json.keys) return false;
+      const { error } = await sb.from('push_subscriptions').upsert({
         endpoint: json.endpoint,
         p256dh: json.keys.p256dh,
         auth: json.keys.auth,
         user_id: session.user.id
       }, { onConflict: 'endpoint' });
-    } catch (e) { /* push no disponible */ }
+      return !error;
+    } catch (e) { return false; }
   }
 
   window.addEventListener('beforeinstallprompt', e => {
@@ -612,14 +655,15 @@
     const title = `🥢 Nuevo pedido #${order.order_code}`;
     const body = `${order.customer_name} · ${money(order.total)} · ${order.when_text}`;
     try {
-      if (swReg && swReg.showNotification) {
-        await swReg.showNotification(title, {
+      const reg = ('serviceWorker' in navigator) ? (swReg || await navigator.serviceWorker.ready) : null;
+      if (reg && reg.showNotification) {
+        await reg.showNotification(title, {
           body,
           icon: '/assets/logo.jpg',
           badge: '/assets/logo.jpg',
           tag: 'order-' + order.order_code,
           renotify: true,
-          vibrate: [200, 100, 200]
+          vibrate: [250, 100, 250]
         });
       } else {
         new Notification(title, { body, icon: '/assets/logo.jpg' });
@@ -636,11 +680,17 @@
     const res = await Notification.requestPermission();
     updateNotifyBtn();
     if (res === 'granted') {
-      await syncPushSubscription();
-      toast('✅ Avisos del sistema activados (incluso con app cerrada)');
-      if (swReg && swReg.showNotification) {
-        swReg.showNotification('Deditos Admin listo 🥢', { body: 'Recibirás una alerta aquí cada vez que entre un pedido.', icon: '/assets/logo.jpg' });
-      }
+      const pushOk = await syncPushSubscription();
+      toast(pushOk ? '✅ Avisos y Push activados' : '✅ Avisos en pantalla activados');
+      try {
+        const reg = ('serviceWorker' in navigator) ? (swReg || await navigator.serviceWorker.ready) : null;
+        if (reg && reg.showNotification) {
+          await reg.showNotification('Deditos Admin listo 🥢', {
+            body: pushOk ? 'Push activo: te avisará incluso con la app cerrada.' : 'Avisos activos mientras la app esté abierta.',
+            icon: '/assets/logo.jpg'
+          });
+        }
+      } catch (e) {}
     }
   };
 
@@ -650,7 +700,6 @@
     if (!('wakeLock' in navigator) || document.visibilityState !== 'visible') return;
     try { wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {}
   }
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') requestWakeLock(); });
   requestWakeLock();
   updateNotifyBtn();
 
