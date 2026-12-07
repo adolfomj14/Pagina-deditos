@@ -1,33 +1,59 @@
-# 🥢 Deditos Cali — Menú Interactivo y Pedidos por WhatsApp
+# 🥢 Deditos Cali — Tienda Web + Panel Admin en Tiempo Real
 
-Web móvil-primero para que tus clientes entiendan los tamaños reales de tus deditos, armen su caja paso a paso, calculen el valor del domicilio en el mapa de Cali, programen fecha/hora y te envíen el pedido listo por WhatsApp.
-
-No requiere backend, base de datos ni mensualidades: funciona con archivos estáticos (`HTML + CSS + JS`) que puedes subir gratis a internet.
+Aplicación web móvil-primero para pedir deditos rellenos en Cali y administrarlos en tiempo real desde un panel PWA conectado a **Supabase**, alojada en **Vercel** desde **GitHub**.
 
 ---
 
-## ✨ Qué incluye
+## ✨ Funcionalidades de la tienda (`index.html`)
 
-1. **Comparador de tamaños en escala real aproximada (cm):**
-   - Muestra **Tradicional (8 × 2 cm)** y **Mini (5 × 2 cm)** junto a una regla en centímetros para que el cliente dimensione el tamaño real en su celular.
-   - Incluye **Calculadora de antojo** según número de personas y ocasión (*algo/onces*, *fiesta*, *mucha hambre*), con botón directo para armar la caja recomendada.
-2. **Constructor paso a paso ("Arma tu caja"):**
-   - **Paso 1 · Preparación:** Fritos 🔥 o Congelados ❄️ (con sus precios reales de tus menús).
-   - **Paso 2 · Tamaño:** Tradicional o Mini.
-   - **Paso 3 · Sabores:**
-     - **Clásicos:** Primero el cliente elige si quiere *Un solo sabor* o *Combinar 2, 3 o 4 sabores* (mostrando el recargo por caja al valor total), y luego llena los espacios tocando los sabores. Así nunca hay confusión sobre cuánto cuesta combinar.
-     - **Premium:** *Chocoqueso* y *Chocolate* (solo tamaño Tradicional, cajas x10 o x25).
-   - **Paso 4 · Cantidad:** Cajas según tamaño/línea y cuántas cajas iguales desea.
-   - **Paso 5 · Extras:** Arequipe 3 oz y Salsa de la casa 3 oz.
-   - Vista previa en vivo con foto real, ilustración del relleno, dibujo de la caja y barra inferior fija en celular.
-3. **Tips de preparación:** Guía interactiva para freír en aceite (recomendado) o Air Fryer.
-4. **Mapa interactivo de Cali y cálculo de domicilio:**
-   - Mapa con Leaflet + CartoDB Voyager y círculos concéntricos por distancia desde tu cocina (sin necesidad de API key de Google Maps).
-   - Buscador de direcciones en Cali (vía Photon + respaldo Nominatim), botón de geolocalización (`📍`) o toque/arrastre manual del pin.
-   - Si en algún momento habilitas recogida en punto, puedes activarla cambiando `pickupEnabled: true` en `config.js`.
-5. **Entrega inmediata o programada + WhatsApp:**
-   - Selector de fecha y franjas horarias disponibles según tu horario y anticipación mínima.
-   - Valida los datos del cliente y abre WhatsApp con el mensaje formateado, incluyendo link directo de Google Maps con el pin del cliente.
+La tienda funciona por **ventanas independientes** (Inicio, Tamaños, Arma tu caja, Tips y Domicilio) con navegación rápida arriba por ícono y nombre:
+
+1. **Inicio editorial + Repetir último pedido:**
+   - Fotos reales del producto y resumen claro de precios de entrada.
+   - Si el cliente ya realizó un pedido antes, muestra la tarjeta **🔄 Repetir** para cargar su última orden en 1 clic (validando que ningún sabor haya sido pausado).
+2. **Tamaños en escala real + Calculadora de antojo:**
+   - Comparador visual en centímetros reales aproximados: **Tradicional (8 × 2 cm)** y **Mini (5 × 2 cm)**.
+   - Calculadora según número de personas y ocasión (*algo/onces*, *fiesta*, *mucha hambre*).
+3. **Constructor paso a paso ("Arma tu caja"):**
+   - **Preparación:** Fritos 🔥 o Congelados ❄️.
+   - **Tamaño:** Tradicional o Mini.
+   - **Sabores:** Clásicos (primero se elige *1 sabor* o *combinar 2, 3 o 4 sabores* con su recargo transparente) y Premium (*Chocoqueso* y *Chocolate*, solo en Tradicional x10 y x25). Los sabores pausados desde el Admin aparecen como agotados.
+   - **Cantidad y Extras:** Cajas según preparación/tamaño + Arequipe 3 oz y Salsa de la casa 3 oz.
+   - Al agregar al carrito muestra la ventana de confirmación (**🛒 Ver carrito y pedir** / **🥢 Seguir comprando**).
+4. **Tips de preparación:**
+   - Pasos ilustrados para preparar congelados en aceite (recomendado) o Air Fryer.
+5. **Pedido obligatorio en 4 pasos (`Tu pedido y domicilio`):**
+   - **Paso 1 · Carrito:** revisión y ajuste de cantidades.
+   - **Paso 2 · Domicilio:** solo envío a domicilio (sin recogida en punto). Mapa de Cali con botón **📍 Usar mi ubicación** o toque/arrastre manual del pin, radios de **5 km, 8 km, 11 km y 16 km**, más campos obligatorios de **Dirección exacta**, **Barrio** (lista desplegable filtrable de barrios de Cali) y **Apto / casa / indicaciones**.
+   - **Paso 3 · Cuándo (sin pre-selección):**
+     - **⚡ Entrega inmediata:** validación silenciosa de inventario (sin mostrar cantidades al cliente; si no hay stock disponible, pide programar) + casilla obligatoria confirmando que espera verificación por WhatsApp. Atención al cliente de **8:00 AM a 5:00 PM**.
+     - **📅 Programar fecha y hora:** bloques de **1 hora** desde **6:00 AM a 7:00 PM** (`6:00 AM - 7:00 AM` hasta `6:00 PM - 7:00 PM`), **con el rango de 12:00 PM a 1:00 PM bloqueado**.
+       - **Anticipación en horas hábiles (7:00 AM – 5:00 PM, sin contar noche ni 12–1 PM):** hasta **40 deditos = 2 horas**, de **41 a 100 deditos = 4 horas**, más de **100 deditos = 6 horas** (ej. un pedido hecho a las 6:00 PM o 7:00 PM de ≤40 deditos arranca desde las 9:00 AM del día siguiente).
+       - **Capacidad por bloque:** **máximo 2 pedidos por bloque**, siempre que ninguno supere **100 deditos** (un pedido de más de 100 deditos bloquea el bloque completo).
+   - **Paso 4 · Datos y pago:** validación de nombre (2–60 caracteres), celular colombiano (10 dígitos empezando por `3`), métodos de pago dinámicos (**Nequi**, **Transferencia Bancolombia**, **Breb**) con datos copiables, nota con límite de **250 caracteres**, campo trampa anti-bots (*honeypot*) y *cooldown* de envío.
+   - Registra la orden en Supabase vía `place_order` (con número secuencial mensual `#001`, `#002`... y límite anti-spam de máximo 3 pedidos cada 15 min / sin duplicados en 60s) y abre WhatsApp en el orden **`1. ENTREGA` → `2. PRODUCTO` → `3. TOTAL`**, mostrando un modal de confirmación (**🧹 Vaciar carrito y terminar**, **📲 Reabrir WhatsApp** o **🛒 Mantener carrito**).
+
+---
+
+## 🛠️ Funcionalidades del Panel Admin (`admin.html`)
+
+Panel PWA instalable como app en celular o PC (`admin-manifest.webmanifest` + `sw.js`), protegido con **Supabase Auth**:
+
+1. **Barra inferior tipo app móvil (5 vistas):**
+   - **📋 Pedidos:** tarjetas en orden **1. Entrega → 2. Producto → 3. Total**, desglose de deditos por sabor/tamaño, alerta visual de **posible pedido repetido (conflicto)** con botones *Es válido* / *Cancelar repetido*, botón **📲 Avisar** (envía WhatsApp en 1 clic con mensaje adaptado al estado actual del pedido) y flujo de estados:
+     - **🆕 Nuevo** *(descuenta automáticamente del inventario al entrar)* → **✅ Aceptar** (`⏳ Por preparar`) o **✖ Rechazar** *(devuelve lo descontado al inventario)*.
+     - **⏳ Por preparar** → **🔥 Preparar** *(si se intenta preparar con más de **3 horas** de anticipación respecto al bloque programado, muestra alerta de confirmación)*.
+     - **🔥 Preparando** → **📦 Por despachar**.
+     - **📦 Por despachar / 🛵 En camino** → botón **📲 Enviar ruta a domiciliario** (`driver.html`): el domiciliario inicia el recorrido compartiendo su GPS en tiempo real (`camino`), a Admin le salta una alerta con el botón **📲 Enviar rastreo al cliente** (`track.html`) y el rastreo se apaga automáticamente cuando el domiciliario o el Admin marca **✅ Entregado** (o rechazado).
+   - **📅 Calendario:** vista mensual por fecha programada (o fecha del día) con carga automática desde Supabase al cambiar de mes; al tocar un día lista sus órdenes y al tocar cualquier orden abre el modal completo con sus acciones.
+   - **📦 Inventario:** control en vivo de deditos **Tradicionales** y **Mini** por sabor (incluye saldos negativos para detectar faltantes por producir), alertas de stock bajo diferenciadas (**≤ 30 Tradicional / ≤ 50 Mini**), filtros rápidos y ajuste manual o por botones (`−10`, `−5`, `+10`, `+25`, `+50`).
+   - **⚙️ Menú:** activar o pausar sabores, activar/pausar métodos de pago y editar cuentas/números, precios de cajas y **costo unitario estimado por dedito** (Tradicional / Mini) en vivo sin tocar código.
+   - **📊 Reporte y Contabilidad:** resumen financiero por periodo (*Hoy, 7 días, Este mes, Mes pasado, Todo* con carga histórica desde Supabase para no limitarse a los últimos 500 pedidos) con ingresos de producto vs domicilios, registro de gastos/compras (`expenses`), utilidad neta, margen %, **ganancia estimada sobre producto** según costo unitario configurado, 4 gráficos interactivos (**Ingresos vs Gastos diarios**, **Cuentas/Pagos**, **Top sabores** y **Fritos vs Congelados**), cuadre neto por cuenta y descarga de **Ventas CSV** y **Gastos CSV** (Excel).
+2. **Menú de opciones (⚙️ arriba a la derecha):**
+   - **📲 Instalar App** (PWA).
+   - **🔌 Impresora 58mm** (impresión directa ESC/POS por USB/Serial en Chrome/Edge, con respaldo automático a ventana de impresión 58 mm sin enlace de Google Maps y en orden `1. Entrega → 2. Producto → 3. Total`).
+   - **🔔 Avisos** (notificaciones del sistema + Web Push en segundo plano).
+   - **🔊 Sonido** (alerta sonora al entrar pedidos, más sincronización automática al volver a la app y respaldo cada 12 s).
 
 ---
 
@@ -35,97 +61,66 @@ No requiere backend, base de datos ni mensualidades: funciona con archivos está
 
 ```text
 deditos-cali-web/
-├── index.html          # Estructura de la página
-├── styles.css          # Estilos y diseño responsive (optimizado para celular)
-├── app.js              # Lógica interactiva, calculadora, mapa y WhatsApp
-├── config.js           # 👈 ÚNICO ARCHIVO QUE DEBES EDITAR para cambiar datos/precios
-├── README.md           # Esta guía
-└── assets/             # Fotos reales y logo
-    ├── logo.jpg
-    ├── hero-real.jpg
-    ├── frito-tradicional.jpg
-    ├── frito-mini.jpg
-    ├── congelado-tradicional.jpg
-    ├── congelado-mini.jpg
-    ├── sabor-queso.jpg
-    └── sabor-jamon.jpg
+├── index.html                           # Tienda web por ventanas
+├── styles.css                           # Estilos móvil-primero
+├── app.js                               # Lógica de tienda, mapa, bloques horarios, WhatsApp y Supabase
+├── config.js                            # Configuración central (horarios, precios, zonas, barrios, claves)
+├── admin.html                           # Panel Admin PWA
+├── admin.js                             # Lógica Admin (pedidos, calendario, inventario, menú, reporte, rastreo, ESC/POS)
+├── driver.html                          # Vista móvil para el domiciliario (iniciar ruta, GPS en vivo, marcar entregado)
+├── track.html                           # Mapa público en tiempo real para el cliente
+├── admin-manifest.webmanifest           # Manifiesto PWA del Admin
+├── sw.js                                # Service Worker (notificaciones y Web Push)
+├── supabase-setup.sql                   # Tablas, triggers, funciones RPC, RLS y Realtime
+├── supabase/functions/notify-order/
+│   └── index.ts                         # Edge Function para Web Push en segundo plano
+├── .github/workflows/
+│   └── keep-supabase-alive.yml          # Cron cada 4 días para evitar pausa del plan gratis de Supabase
+├── assets/                              # Fotos reales y logo
+└── README.md                            # Esta documentación
 ```
 
 ---
 
-## ⚙️ Qué debes personalizar antes de publicar
+## ⚙️ Qué debes personalizar en `config.js`
 
-Abre [`config.js`](config.js) y busca los comentarios marcados con `[PENDIENTE]`:
+Revisa los comentarios `[PENDIENTE]` en [`config.js`](config.js):
 
-| Campo en `config.js` | Qué poner |
+| Campo | Qué configurar |
 |---|---|
-| `business.whatsappNumber` | Tu número de WhatsApp con `57` adelante, sin `+` ni espacios (ej. `"573001234567"`). |
-| `business.instagram` | Tu usuario de Instagram sin `@` (actualmente `"deditoscali"`). |
-| `business.storeLocation` | Coordenadas `{ lat, lng }` de tu cocina en Cali (búscala en Google Maps → clic derecho → copiar coordenadas). |
-| `business.storeAddressText` | Dirección o barrio que verán quienes elijan *Recoger en el punto*. |
-| `business.openHour` / `closeHour` | Horario de atención (en formato 24h, ej. `9` a `19`). |
-| `business.minLeadHours` | Horas mínimas de anticipación para pedidos programados (ej. `2`). |
-| `business.closedWeekdays` | Días que no atiendes (`0` = domingo, `1` = lunes … `6` = sábado). |
-| `business.paymentMethods` | Medios de pago aceptados (Nequi, Daviplata, Bancolombia, Efectivo…). |
-| `deliveryZones` | Radios en km desde tu cocina con su precio y color en el mapa. |
-
-### Cómo agregar más fotos reales de sabores
-En `config.js`, dentro de `classicFlavors` o `premiumFlavors`, agrega la propiedad `photo`:
-
-```js
-{ id: "hawaiano", name: "Hawaiano", color: "#fcd34d", emoji: "🍍", photo: "assets/sabor-hawaiano.jpg" }
-```
-
-Guarda la imagen dentro de la carpeta `assets/` con ese mismo nombre. Si un sabor no tiene `photo`, mostrará automáticamente su color y emoji.
+| `business.whatsappNumber` | Tu WhatsApp con `57` adelante, sin `+` ni espacios (ej. `"573001234567"`). |
+| `business.instagram` | Tu usuario de Instagram sin `@`. |
+| `business.storeLocation` | Coordenadas `{ lat, lng }` de tu cocina en Cali. |
+| `business.paymentDetails` | Tus números reales de *Nequi*, *Bancolombia* y *Breb* (también editables desde Admin → Menú). |
+| `deliveryZones` | Precios reales para los radios de `5`, `8`, `11` y `16` km. |
+| `map.geoapifyApiKey` | Tu API key de Geoapify para los tiles del mapa. |
+| `supabase` | `url`, `anonKey` y `pushPublicKey` de tu proyecto Supabase. |
 
 ---
 
-## 🧪 Cómo probarlo en tu computador
+## 🚀 Despliegue (Supabase + GitHub + Vercel)
 
-Por seguridad del navegador (el mapa y los íconos funcionan mejor sobre HTTP), ábrelo con un servidor local:
+1. **Base de datos en Supabase:**
+   - En **SQL Editor**, pega y ejecuta completo [`supabase-setup.sql`](supabase-setup.sql) *(es idempotente: puedes volver a correrlo tras cada actualización sin perder datos)*.
+   - En **Authentication → Users**, crea el correo y contraseña de tu usuario Admin.
+2. **Notificaciones Push con app cerrada (opcional):**
+   - En **Edge Functions → Secrets** agrega `VAPID_PUBLIC_KEY` (la `pushPublicKey` de `config.js`), `VAPID_PRIVATE_KEY` y `VAPID_SUBJECT` (`mailto:tu@correo.com`).
+   - Despliega [`supabase/functions/notify-order/index.ts`](supabase/functions/notify-order/index.ts) con nombre `notify-order` y JWT desactivado.
+   - En **Database → Webhooks** crea un hook en `public.orders` → evento `Insert` → Edge Function `notify-order`.
+3. **Keep-Alive en GitHub (para que Supabase gratis no se pause):**
+   - En GitHub ve a **Settings → Secrets and variables → Actions** y crea `SUPABASE_URL` y `SUPABASE_ANON_KEY`.
+   - El workflow [`.github/workflows/keep-supabase-alive.yml`](.github/workflows/keep-supabase-alive.yml) hará ping a `keepalive` cada 4 días.
+4. **Publicar en Vercel:**
+   - Importa el repositorio desde [vercel.com](https://vercel.com) (Framework: `Other`, sin comando de build).
+   - Tienda: `https://tu-proyecto.vercel.app` · Admin: `https://tu-proyecto.vercel.app/admin.html`.
+
+---
+
+## 🧪 Probar en local
 
 ```bash
 cd deditos-cali-web
 python -m http.server 5173
 ```
 
-Luego entra desde tu navegador a `http://localhost:5173` (puedes activar el modo celular con `F12` → ícono de teléfono).
-
----
-
-## 🛠️ Panel Admin + Supabase + Vercel + Keep-Alive (GitHub)
-
-La carpeta ya incluye:
-- `admin.html` y `admin.js`: panel visual en tiempo real (con sonido de alerta, KPIs del día y cambio de estado: *Nuevo → Preparando → En camino → Entregado*).
-- `supabase-setup.sql`: script para crear la tabla `orders`, la tabla `keepalive`, políticas de seguridad (RLS) y Realtime.
-- `.github/workflows/keep-supabase-alive.yml`: tarea automática en GitHub Actions que consulta Supabase cada 4 días para que **el plan gratuito nunca se pause por inactividad**.
-
-### Pasos para activarlo
-
-1. **Crear proyecto en Supabase (gratis):**
-   - Entra a [supabase.com](https://supabase.com), crea un proyecto.
-   - Ve a **SQL Editor**, pega todo el contenido de [`supabase-setup.sql`](supabase-setup.sql) y presiona **Run**.
-   - Ve a **Authentication → Users → Add user** y crea el correo y contraseña con los que entrarás a `admin.html`.
-2. **Conectar la web (`config.js`):**
-   - Ve a **Project Settings → API** en Supabase y copia **Project URL** y **anon / public key**.
-   - Pégalos en `config.js` dentro de `supabase: { url: "...", anonKey: "..." }`.
-3. **Activar el Keep-Alive en GitHub (para que Supabase no se cierre/pause):**
-   - En tu repositorio de GitHub ve a **Settings → Secrets and variables → Actions → New repository secret**.
-   - Crea dos secrets:
-     - `SUPABASE_URL`: tu Project URL (sin `/` al final).
-     - `SUPABASE_ANON_KEY`: tu anon key.
-   - Puedes probarlo de una vez en la pestaña **Actions → Keep Supabase Alive → Run workflow**.
-4. **Publicar en Vercel:**
-   - Entra a [vercel.com](https://vercel.com), importa tu repositorio de GitHub y haz clic en **Deploy** (no necesita comando de build, es estático).
-   - Tu tienda quedará en `https://tu-proyecto.vercel.app` y tu panel en `https://tu-proyecto.vercel.app/admin.html`.
-5. **Notificaciones Push con la app Admin cerrada (opcional):**
-   - En Supabase → **Edge Functions → Secrets** agrega:
-     - `VAPID_PUBLIC_KEY` (la misma `pushPublicKey` de `config.js`)
-     - `VAPID_PRIVATE_KEY` (tu llave privada VAPID)
-     - `VAPID_SUBJECT` (`mailto:tu@correo.com`)
-   - Despliega la función [`supabase/functions/notify-order/index.ts`](supabase/functions/notify-order/index.ts) (desde Supabase CLI `supabase functions deploy notify-order --no-verify-jwt` o pegándola en el editor de Edge Functions en el panel de Supabase).
-   - En Supabase → **Database → Webhooks → Create a new hook**:
-     - Table: `orders` · Event: `INSERT` · Type: `Supabase Edge Functions` → `notify-order`.
-   - Abre `admin.html` en tu celular, instala la app y toca **🔔 Activar avisos** una sola vez.
-
-
+Abre `http://localhost:5173` (tienda) o `http://localhost:5173/admin.html` (admin).

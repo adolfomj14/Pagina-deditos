@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Domiciliario · Deditos Cali</title>
+  <meta name="theme-color" content="#F37A1F" />
+  <link rel="icon" href="assets/logo.jpg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    :root { --orange:#F37A1F; --orange-d:#D9600A; --brown:#7A3E12; --brown-d:#4A230A; --cream:#FFF6EC; --text:#2B211B; --muted:#7B6A5E; --radius:18px; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:'Poppins',system-ui,sans-serif; background:var(--cream); color:var(--text); min-height:100vh; }
+    h1,h2,h3 { font-family:'Fredoka',system-ui,sans-serif; margin:0; }
+    button { font-family:inherit; cursor:pointer; }
+    .topbar { display:flex; align-items:center; justify-content:space-between; padding:.7rem 1rem; background:#fff; border-bottom:1px solid #eadbcb; position:sticky; top:0; z-index:500; }
+    .brand { display:flex; align-items:center; gap:.55rem; font-family:'Fredoka',sans-serif; font-size:1.15rem; color:var(--brown-d); }
+    .brand img { width:34px; height:34px; border-radius:50%; border:2px solid var(--orange); }
+    .brand b { color:var(--orange-d); }
+    .pill { font-size:.75rem; font-weight:700; padding:.28rem .65rem; border-radius:999px; background:#fef3c7; color:#92400e; }
+    .pill.live { background:#dcfce7; color:#166534; display:inline-flex; align-items:center; gap:.35rem; }
+    .pill.live i { width:8px; height:8px; border-radius:50%; background:#16a34a; animation:pulse 1.3s infinite; }
+    .pill.done { background:#e0f2fe; color:#0369a1; }
+    .pill.off { background:#f3f4f6; color:#4b5563; }
+    @keyframes pulse { 0%,100% { transform:scale(1); opacity:1; } 50% { transform:scale(1.45); opacity:.45; } }
+
+    .wrap { max-width:560px; margin:0 auto; padding:1rem 1rem 3rem; display:flex; flex-direction:column; gap:.9rem; }
+    .card { background:#fff; border-radius:var(--radius); padding:1.05rem; box-shadow:0 8px 22px rgba(74,35,10,.08); border:1px solid #f0e2d2; }
+    .sec { font-size:.7rem; font-weight:800; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); margin-bottom:.4rem; }
+    .row { display:flex; justify-content:space-between; align-items:center; gap:.5rem; }
+    .meta { display:flex; flex-direction:column; gap:.38rem; font-size:.9rem; }
+    .meta a { color:var(--orange-d); font-weight:600; text-decoration:none; }
+    .items { background:var(--cream); border-radius:12px; padding:.75rem; font-size:.86rem; display:flex; flex-direction:column; gap:.32rem; margin-top:.4rem; }
+    .notes { background:#fff8eb; border-left:3px solid var(--orange); padding:.5rem .7rem; border-radius:6px; font-size:.84rem; margin-top:.55rem; }
+    .map-box { height:230px; width:100%; border-radius:14px; overflow:hidden; border:1px solid #eadbcb; background:#efe5d8; }
+    .actions { display:flex; flex-direction:column; gap:.6rem; }
+    .btn { border:0; border-radius:14px; padding:.9rem 1.1rem; font-weight:700; font-size:.96rem; display:inline-flex; align-items:center; justify-content:center; gap:.45rem; text-decoration:none; }
+    .btn-go { background:var(--orange); color:#fff; box-shadow:0 8px 18px rgba(243,122,31,.28); }
+    .btn-done { background:#16a34a; color:#fff; box-shadow:0 8px 18px rgba(22,163,74,.25); }
+    .btn-ghost { background:var(--cream); color:var(--brown-d); border:1.5px solid #eadbcb; font-size:.86rem; padding:.68rem .95rem; }
+    .btn:disabled { opacity:.6; cursor:not-allowed; }
+    .grid-2 { display:grid; grid-template-columns:1fr 1fr; gap:.55rem; }
+    .hint { font-size:.78rem; color:var(--muted); text-align:center; margin:0; }
+    .gps-stat { font-size:.8rem; color:#166534; background:#f0fdf4; border:1px solid #bbf7d0; border-radius:10px; padding:.55rem .75rem; text-align:center; }
+    .err-box { background:#fef2f2; border:1.5px solid #fecaca; color:#991b1b; border-radius:14px; padding:1rem; font-size:.88rem; text-align:center; }
+    .hidden { display:none !important; }
+    .pin-ico { font-size:1.5rem; line-height:1; filter:drop-shadow(0 2px 3px rgba(0,0,0,.35)); }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <img src="assets/logo.jpg" alt="Deditos Cali" />
+      <span>Domiciliario <b>Deditos</b></span>
+    </div>
+    <span class="pill" id="topPill">Cargando…</span>
+  </header>
+
+  <main class="wrap" id="mainWrap">
+    <div class="card" style="text-align:center;color:var(--muted)">Cargando información del pedido…</div>
+  </main>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="config.js"></script>
+  <script>
+    (() => {
+      const C = window.DEDITOS_CONFIG;
+      const $ = s => document.querySelector(s);
+      const money = n => '$' + Math.round(n || 0).toLocaleString('es-CO');
+      const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+      const token = new URLSearchParams(location.search).get('t') || '';
+
+      if (!token || !C.supabase || !C.supabase.url || !C.supabase.anonKey) {
+        $('#topPill').textContent = 'Sin enlace';
+        $('#topPill').className = 'pill off';
+        $('#mainWrap').innerHTML = '<div class="err-box">❌ Enlace de domiciliario no válido. Pide al Admin que te reenvíe el link del pedido.</div>';
+        return;
+      }
+
+      const sb = window.supabase.createClient(C.supabase.url, C.supabase.anonKey);
+      let order = null;
+      let watchId = null;
+      let pollId = null;
+      let lastSentAt = 0;
+      let wakeLock = null;
+      let map = null, destMarker = null, drvMarker = null;
+
+      function stopGps() {
+        if (watchId !== null && navigator.geolocation) {
+          navigator.geolocation.clearWatch(watchId);
+          watchId = null;
+        }
+        if (wakeLock) { try { wakeLock.release(); } catch (e) {} wakeLock = null; }
+      }
+
+      async function keepScreenAwake() {
+        if ('wakeLock' in navigator && !wakeLock) {
+          try { wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {}
+        }
+      }
+
+      function initMap(destLat, destLng, drvLat, drvLng) {
+        const el = $('#drvMap');
+        if (!el) return;
+        const center = (drvLat && drvLng) ? [drvLat, drvLng]
+          : (destLat && destLng) ? [destLat, destLng]
+          : [C.business.storeLocation.lat, C.business.storeLocation.lng];
+
+        if (!map) {
+          map = L.map('drvMap', { zoomControl: true }).setView(center, 15);
+          const key = C.map && C.map.geoapifyApiKey;
+          const tileUrl = key
+            ? `https://maps.geoapify.com/v1/tile/osm-bright/{z}/{x}/{y}.png?apiKey=${key}`
+            : 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
+          L.tileLayer(tileUrl, { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(map);
+        }
+
+        if (destLat && destLng && !destMarker) {
+          const ico = L.divIcon({ html: '<div class="pin-ico">📍</div>', className: '', iconSize: [28, 28], iconAnchor: [14, 24] });
+          destMarker = L.marker([destLat, destLng], { icon: ico }).addTo(map).bindPopup('Entrega cliente');
+        }
+        if (drvLat && drvLng) {
+          if (!drvMarker) {
+            const ico = L.divIcon({ html: '<div class="pin-ico">🛵</div>', className: '', iconSize: [28, 28], iconAnchor: [14, 14] });
+            drvMarker = L.marker([drvLat, drvLng], { icon: ico }).addTo(map).bindPopup('Tu ubicación');
+          } else {
+            drvMarker.setLatLng([drvLat, drvLng]);
+          }
+          map.panTo([drvLat, drvLng]);
+        }
+      }
+
+      async function sendPing(lat, lng, acc) {
+        const now = Date.now();
+        if (now - lastSentAt < 3500) return;
+        lastSentAt = now;
+        const { data, error } = await sb.rpc('driver_update_location', {
+          p_driver_token: token,
+          p_lat: lat,
+          p_lng: lng,
+          p_acc: acc != null ? Math.round(acc) : null
+        });
+        if (error) return;
+        if (data && data.active === false) {
+          stopGps();
+          await fetchOrder();
+          return;
+        }
+        if (order) {
+          order.driver_lat = lat;
+          order.driver_lng = lng;
+          order.updated_at = new Date().toISOString();
+          initMap(order.dest_lat, order.dest_lng, lat, lng);
+          const st = $('#gpsStatus');
+          if (st) st.textContent = `📡 GPS enviado (${new Date().toLocaleTimeString('es-CO', { hour:'2-digit', minute:'2-digit', second:'2-digit' })}${acc ? ` · ±${Math.round(acc)} m` : ''})`;
+        }
+      }
+
+      function beginWatch() {
+        if (!navigator.geolocation || watchId !== null) return;
+        keepScreenAwake();
+        watchId = navigator.geolocation.watchPosition(
+          pos => {
+            const { latitude, longitude, accuracy } = pos.coords;
+            sendPing(latitude, longitude, accuracy);
+          },
+          err => {
+            const st = $('#gpsStatus');
+            if (st) st.textContent = '⚠️ Sin señal GPS (' + err.message + '). Revisa permisos de ubicación.';
+          },
+          { enableHighAccuracy: true, maximumAge: 3000, timeout: 12000 }
+        );
+      }
+
+      function render() {
+        if (!order) return;
+        const ended = order.status === 'entregado' || order.status === 'cancelado';
+        const isLive = !!order.active && !ended;
+
+        if (ended) stopGps();
+        else if (isLive) beginWatch();
+
+        const pill = $('#topPill');
+        if (order.status === 'entregado') { pill.textContent = '✅ Entregado'; pill.className = 'pill done'; }
+        else if (order.status === 'cancelado') { pill.textContent = '✖ Cancelado'; pill.className = 'pill off'; }
+        else if (isLive) { pill.innerHTML = '<i></i> En ruta'; pill.className = 'pill live'; }
+        else { pill.textContent = '📦 Listo para salir'; pill.className = 'pill'; }
+
+        const phoneClean = '57' + String(order.customer_phone || '').replace(/\D/g, '').replace(/^57/, '');
+        const hasDest = order.dest_lat && order.dest_lng;
+        const gmapsUrl = hasDest
+          ? `https://www.google.com/maps/dir/?api=1&destination=${Number(order.dest_lat)},${Number(order.dest_lng)}`
+          : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([order.address, order.barrio, 'Cali'].filter(Boolean).join(', '))}`;
+        const wazeUrl = hasDest ? `https://waze.com/ul?ll=${Number(order.dest_lat)},${Number(order.dest_lng)}&navigate=yes` : null;
+
+        const itemsHtml = (order.items || []).map(i =>
+          `<div><b>${i.count} × ${esc(i.title)}</b>${i.detail ? ` <span style="color:var(--muted)">(${esc(i.detail)})</span>` : ''}</div>`
+        ).join('');
+
+        if (ended) {
+          map = null; destMarker = null; drvMarker = null;
+          $('#mainWrap').innerHTML = `
+            <div class="card" style="text-align:center;padding:1.8rem 1.2rem">
+              <div style="font-size:2.6rem;margin-bottom:.4rem">${order.status === 'entregado' ? '🎉' : '✖'}</div>
+              <h2 style="color:var(--brown-d);margin-bottom:.4rem">Pedido #${esc(order.order_code)} ${order.status === 'entregado' ? 'entregado' : 'cancelado'}</h2>
+              <p style="color:var(--muted);font-size:.9rem;margin:0">El rastreo en tiempo real se cerró automáticamente. Ya puedes cerrar esta pestaña.</p>
+            </div>`;
+          return;
+        }
+
+        $('#mainWrap').innerHTML = `
+          <div class="card">
+            <div class="row" style="margin-bottom:.5rem">
+              <h2>Pedido #${esc(order.order_code)}</h2>
+              <span style="font-size:.82rem;color:var(--muted)">${esc(order.when_text)}</span>
+            </div>
+            <div class="sec">1. Entrega</div>
+            <div class="meta">
+              <span>🙋 <b>${esc(order.customer_name)}</b></span>
+              <span>📍 <b>${esc(order.address)}</b>${order.barrio ? ', ' + esc(order.barrio) : ''}</span>
+              ${order.address_ref ? `<span>🏠 Ref: ${esc(order.address_ref)}</span>` : ''}
+              <span>📞 <a href="tel:${esc(order.customer_phone)}">${esc(order.customer_phone)}</a> · <a href="https://wa.me/${phoneClean}" target="_blank">💬 WhatsApp cliente</a></span>
+            </div>
+            ${order.notes ? `<div class="notes">📝 ${esc(order.notes)}</div>` : ''}
+            <div class="grid-2" style="margin-top:.75rem">
+              <a class="btn btn-ghost" href="${gmapsUrl}" target="_blank">🗺️ Google Maps</a>
+              ${wazeUrl ? `<a class="btn btn-ghost" href="${wazeUrl}" target="_blank">🚗 Waze</a>` : ''}
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="sec">2. Producto y Pago</div>
+            <div class="items">${itemsHtml}</div>
+            <div class="row" style="margin-top:.7rem;font-weight:700">
+              <span>Método: ${esc(order.payment_method)}</span>
+              <span style="color:var(--orange-d);font-family:'Fredoka',sans-serif;font-size:1.25rem">${money(order.total)}</span>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="sec">3. Ubicación en tiempo real</div>
+            <div class="map-box" id="drvMap" style="margin-bottom:.75rem"></div>
+            <div class="actions">
+              ${isLive ? `
+                <div class="gps-stat" id="gpsStatus">📡 Compartiendo ubicación en tiempo real…</div>
+                <button class="btn btn-done" id="finishBtn">✅ Marcar como entregado</button>
+                <p class="hint">Mantén esta pestaña abierta mientras llegas. El rastreo se apaga solo al entregar.</p>
+              ` : `
+                <button class="btn btn-go" id="startBtn">🚀 Iniciar domicilio (compartir ubicación)</button>
+                <p class="hint">Al iniciar, el Admin recibirá la opción para enviarle el rastreo en vivo al cliente.</p>
+              `}
+            </div>
+          </div>`;
+
+        map = null; destMarker = null; drvMarker = null;
+        initMap(order.dest_lat, order.dest_lng, order.driver_lat, order.driver_lng);
+
+        if ($('#startBtn')) {
+          $('#startBtn').onclick = async () => {
+            const btn = $('#startBtn');
+            if (!navigator.geolocation) { alert('Tu navegador no soporta GPS.'); return; }
+            btn.disabled = true;
+            btn.textContent = '📡 Activando GPS…';
+            navigator.geolocation.getCurrentPosition(
+              async pos => {
+                const { latitude, longitude, accuracy } = pos.coords;
+                const { data, error } = await sb.rpc('driver_start_tracking', {
+                  p_driver_token: token,
+                  p_lat: latitude,
+                  p_lng: longitude,
+                  p_acc: accuracy != null ? Math.round(accuracy) : null
+                });
+                if (error || !data || !data.ok) {
+                  btn.disabled = false;
+                  btn.textContent = '🚀 Iniciar domicilio (compartir ubicación)';
+                  alert((error && error.message) || (data && data.error) || 'No se pudo iniciar.');
+                  await fetchOrder();
+                  return;
+                }
+                order.active = true;
+                order.status = 'camino';
+                order.driver_lat = latitude;
+                order.driver_lng = longitude;
+                lastSentAt = Date.now();
+                render();
+              },
+              err => {
+                btn.disabled = false;
+                btn.textContent = '🚀 Iniciar domicilio (compartir ubicación)';
+                alert('Debes permitir el acceso a tu ubicación para iniciar el domicilio (' + err.message + ').');
+              },
+              { enableHighAccuracy: true, timeout: 12000, maximumAge: 5000 }
+            );
+          };
+        }
+
+        if ($('#finishBtn')) {
+          $('#finishBtn').onclick = async () => {
+            if (!confirm(`¿Confirmas que ya entregaste el pedido #${order.order_code}?`)) return;
+            const btn = $('#finishBtn');
+            btn.disabled = true;
+            btn.textContent = 'Finalizando…';
+            const { error } = await sb.rpc('driver_finish_tracking', { p_driver_token: token });
+            if (error) {
+              btn.disabled = false;
+              btn.textContent = '✅ Marcar como entregado';
+              alert(error.message);
+              return;
+            }
+            stopGps();
+            order.active = false;
+            order.status = 'entregado';
+            render();
+          };
+        }
+      }
+
+      async function fetchOrder() {
+        const { data, error } = await sb.rpc('get_driver_order', { p_driver_token: token });
+        if (error || !data || !data.ok) {
+          if (!order) {
+            $('#topPill').textContent = 'Error';
+            $('#topPill').className = 'pill off';
+            $('#mainWrap').innerHTML = `<div class="err-box">❌ ${esc((data && data.error) || 'No se pudo cargar el pedido.')}</div>`;
+          }
+          return;
+        }
+        const changed = !order || order.status !== data.status || order.active !== data.active;
+        order = data;
+        if (changed) render();
+      }
+
+      fetchOrder();
+      pollId = setInterval(fetchOrder, 10000);
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') {
+          if (order && order.active) keepScreenAwake();
+          fetchOrder();
+        }
+      });
+    })();
+  </script>
+</body>
+</html>

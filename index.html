@@ -72,7 +72,7 @@
   <!-- ============ VENTANA 1: TAMAÑOS ============ -->
   <section class="section layer-white view" id="tamanos" data-view="tamanos">
     <div class="section-head">
-      <span class="layer-pill">Capa 1 de 4 · Tamaños</span>
+      <span class="layer-pill">Tamaños</span>
       <h2>¿Qué tan grandes son?</h2>
       <p>Tamaño real aproximado en centímetros 📏</p>
     </div>
@@ -111,7 +111,7 @@
   <!-- ============ VENTANA 2: CONSTRUCTOR ============ -->
   <section class="section section-dark view" id="armar" data-view="armar">
     <div class="section-head light">
-      <span class="layer-pill dark">Capa 2 de 4 · Tu caja</span>
+      <span class="layer-pill dark">Tu caja</span>
       <h2>Arma tu caja</h2>
       <p>El precio cambia en vivo mientras eliges.</p>
     </div>
@@ -145,7 +145,7 @@
   <!-- ============ VENTANA 3: TIPS ============ -->
   <section class="section layer-almond view" id="tips" data-view="tips">
     <div class="section-head">
-      <span class="layer-pill">Ventana 3 · Preparación</span>
+      <span class="layer-pill">Preparación</span>
       <h2>Tips para congelados</h2>
     </div>
     <div class="seg seg-center" id="tipsSeg">
@@ -186,11 +186,9 @@
           </div>
 
           <div id="deliveryBlock">
-            <div class="map-search">
-              <input type="text" id="addrSearch" placeholder="Busca tu dirección o barrio (ej: Cra 66 # 9-50, El Limonar)" autocomplete="off" />
-              <button class="btn btn-primary" id="addrSearchBtn">Buscar</button>
-              <button class="btn btn-ghost" id="geoBtn" title="Usar mi ubicación">📍</button>
-              <ul class="search-results" id="searchResults"></ul>
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:.6rem;margin-bottom:.7rem;flex-wrap:wrap">
+              <button type="button" class="btn btn-primary" id="geoBtn">📍 Usar mi ubicación</button>
+              <small style="color:var(--muted);font-size:.8rem">O toca el mapa para poner el pin</small>
             </div>
             <div class="map-wrap">
               <div id="map"></div>
@@ -201,8 +199,12 @@
 
             <div class="grid-2">
               <label class="field"><span>Dirección exacta *</span><input type="text" id="address" maxlength="120" placeholder="Calle / Carrera # - " /></label>
-              <label class="field"><span>Barrio</span><input type="text" id="barrio" maxlength="60" placeholder="Barrio" /></label>
-              <label class="field span-2"><span>Apto / casa / indicaciones</span><input type="text" id="addressRef" maxlength="120" placeholder="Torre 3 apto 502, portería, casa esquinera..." /></label>
+              <label class="field barrio-wrap">
+                <span>Barrio (Cali) *</span>
+                <input type="text" id="barrio" maxlength="60" placeholder="Escribe o elige tu barrio" autocomplete="off" />
+                <ul class="barrio-list hidden" id="barrioList"></ul>
+              </label>
+              <label class="field span-2"><span>Apto / casa / indicaciones *</span><input type="text" id="addressRef" maxlength="120" placeholder="Torre 3 apto 502, portería, casa esquinera..." /></label>
             </div>
           </div>
 
@@ -225,9 +227,10 @@
           </div>
           <div id="asapNote" class="note hidden"></div>
           <div id="scheduleBlock" class="hidden">
+            <div id="leadNote" class="note" style="margin-bottom:.75rem"></div>
             <p class="mini-label">Día</p>
             <div class="chips-scroll" id="dateChips"></div>
-            <p class="mini-label">Hora de entrega</p>
+            <p class="mini-label">Bloque de entrega (1 hora)</p>
             <div class="chips-wrap" id="timeChips"></div>
           </div>
         </div>
@@ -299,6 +302,20 @@
       <div class="modal-actions">
         <button type="button" class="btn btn-primary btn-block btn-lg" id="goToCartBtn">🛒 Ver carrito y pedir</button>
         <button type="button" class="btn btn-ghost btn-block" id="keepShoppingBtn">🥢 Seguir comprando</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal al enviar pedido por WhatsApp -->
+  <div class="modal-backdrop hidden" id="sentModal" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-emoji">✅</div>
+      <h3 id="sentTitle">¡Pedido registrado!</h3>
+      <p>¿Ya enviaste el mensaje en WhatsApp? Puedes vaciar tu carrito para evitar pedidos repetidos.</p>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-primary btn-block btn-lg" id="clearAfterSendBtn">🧹 Sí, vaciar carrito</button>
+        <button type="button" class="btn btn-whatsapp btn-block" id="reopenWaBtn">💬 Volver a abrir WhatsApp</button>
+        <button type="button" class="btn btn-ghost btn-block" id="keepCartBtn">Mantener en el carrito</button>
       </div>
     </div>
   </div>

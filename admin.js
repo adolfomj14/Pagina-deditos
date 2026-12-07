@@ -9,11 +9,22 @@
   const STATUSES = [
     { id: 'todos', label: 'Todos' },
     { id: 'nuevo', label: '🔴 Nuevos' },
+    { id: 'aceptado', label: '⏳ Por preparar' },
     { id: 'preparando', label: '🔥 Preparando' },
+    { id: 'por_despachar', label: '📦 Por despachar' },
     { id: 'camino', label: '🛵 En camino' },
     { id: 'entregado', label: '✅ Entregados' },
-    { id: 'cancelado', label: '✖ Cancelados' }
+    { id: 'cancelado', label: '✖ Rechazados' }
   ];
+  const STATUS_LABELS = {
+    nuevo: '🆕 NUEVO',
+    aceptado: '⏳ Por preparar',
+    preparando: '🔥 Preparando',
+    por_despachar: '📦 Por despachar',
+    camino: '🛵 En camino',
+    entregado: '✅ Entregado',
+    cancelado: '✖ Rechazado'
+  };
 
   if (!C.supabase || !C.supabase.url || !C.supabase.anonKey) {
     $('#setupWarn').classList.remove('hidden');
@@ -23,7 +34,14 @@
   const sb = window.supabase.createClient(C.supabase.url, C.supabase.anonKey);
   let orders = [];
   let knownOrderIds = new Set();
+  let trackingMap = {};
+  let knownActiveTracks = new Set();
+  let dismissedTrackBanners = new Set();
+  let loadedRanges = new Set();
+  let loadingRanges = new Set();
   let inventory = [];
+  let expenses = [];
+  let chartInstances = {};
   let menuOverrides = { disabled_flavors: [], price_overrides: {}, payment_overrides: {} };
   let filter = 'todos';
   let invFilter = 'todos';
@@ -31,6 +49,13 @@
   let calDate = new Date();
   let calSelectedDay = null;
   let openModalOrderId = null;
+
+  const normPhone = p => String(p || '').replace(/\D/g, '').replace(/^57/, '');
+  const driverPageUrl = tok => new URL('driver.html?t=' + encodeURIComponent(tok), location.href).href;
+  const trackPageUrl = tok => new URL('track.html?t=' + encodeURIComponent(tok), location.href).href;
+  const lowLimit = r => (r && r.size === 'mini' ? 50 : 30);
+  const medLimit = r => lowLimit(r) * 2;
+  const isLowStock = r => (r.stock_units || 0) <= lowLimit(r);
   let soundOn = true;
   let channel = null;
   let pollTimer = null;
@@ -131,20 +156,23 @@
     $('#loginView').classList.add('hidden');
     $('#dashView').classList.remove('hidden');
     $('#topActions').classList.remove('hidden');
-    await Promise.all([loadOrders(false), loadInventory(), loadMenuOverrides()]);
+    await Promise.all([loadOrders(false), loadTracking(false), loadInventory(), loadMenuOverrides(), loadExpenses()]);
     await syncMenuFlavors(true);
     syncPushSubscription();
     subscribeRealtime();
     if (!pollTimer) {
       // Respaldo cada 12s por si el celular suspende el WebSocket de Realtime
       pollTimer = setInterval(() => {
-        if (document.visibilityState === 'visible') loadOrders(true);
+        if (document.visibilityState === 'visible') {
+          loadOrders(true);
+          loadTracking(true);
+        }
       }, 12000);
     }
   }
 
   async function loadOrders(detectNew = false) {
-    const { data, error } = await sb.from('orders').select('*').order('created_at', { ascending: false }).limit(120);
+    const { data, error } = await sb.from('orders').select('*').order('created_at', { ascending: false }).limit(500);
     if (error) { console.error(error); return; }
     const rows = data || [];
     if (detectNew && knownOrderIds.size) {
@@ -156,8 +184,37 @@
       }
     }
     rows.forEach(o => knownOrderIds.add(o.id));
-    orders = rows;
+    if (loadedRanges.size) {
+      const seen = new Set(rows.map(o => o.id));
+      const extras = orders.filter(o => !seen.has(o.id));
+      orders = rows.concat(extras).sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+    } else {
+      orders = rows;
+    }
     render();
+  }
+
+  async function ensureOrdersLoaded(key, fromIso, toIso, orExpr) {
+    if (loadedRanges.has(key) || loadingRanges.has(key)) return;
+    loadingRanges.add(key);
+    try {
+      let q = sb.from('orders').select('*').order('created_at', { ascending: false }).limit(2000);
+      if (orExpr) {
+        q = q.or(orExpr);
+      } else {
+        if (fromIso) q = q.gte('created_at', fromIso);
+        if (toIso) q = q.lte('created_at', toIso);
+      }
+      const { data, error } = await q;
+      if (error) { console.error(error); return; }
+      const map = new Map(orders.map(o => [o.id, o]));
+      (data || []).forEach(o => { map.set(o.id, o); knownOrderIds.add(o.id); });
+      orders = [...map.values()].sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+      loadedRanges.add(key);
+      render();
+    } finally {
+      loadingRanges.delete(key);
+    }
   }
 
   async function loadInventory() {
@@ -177,6 +234,67 @@
       };
       renderMenuAdmin();
     }
+  }
+
+  async function loadExpenses() {
+    const { data, error } = await sb.from('expenses').select('*').order('expense_date', { ascending: false }).order('created_at', { ascending: false }).limit(300);
+    if (error) { console.warn('Tabla expenses pendiente:', error.message); return; }
+    expenses = data || [];
+    renderReport();
+  }
+
+  async function loadTracking(detectActive = false) {
+    const { data, error } = await sb.from('order_tracking').select('*').order('updated_at', { ascending: false }).limit(200);
+    if (error) { console.warn('Tabla order_tracking pendiente:', error.message); return; }
+    const nextMap = {};
+    const newlyActive = [];
+    (data || []).forEach(r => {
+      nextMap[r.order_id] = r;
+      if (r.active) {
+        if (detectActive && !knownActiveTracks.has(r.order_id)) newlyActive.push(r);
+        knownActiveTracks.add(r.order_id);
+      } else {
+        knownActiveTracks.delete(r.order_id);
+        dismissedTrackBanners.delete(r.order_id);
+      }
+    });
+    trackingMap = nextMap;
+    if (newlyActive.length) {
+      playChime();
+      toast(`🛵 Domiciliario inició pedido #${newlyActive[0].order_code} · ¡Envía el rastreo!`);
+    }
+    render();
+  }
+
+  async function ensureTrackingForOrder(orderId) {
+    if (trackingMap[orderId]) return trackingMap[orderId];
+    const { data, error } = await sb.rpc('ensure_order_tracking', { p_order_id: orderId });
+    if (error || !data) {
+      alert('No se pudo generar el enlace de rastreo: ' + (error ? error.message : 'Ejecuta el SQL actualizado.'));
+      return null;
+    }
+    trackingMap[orderId] = data;
+    render();
+    return data;
+  }
+
+  async function copyUrlText(url, okMsg) {
+    try {
+      await navigator.clipboard.writeText(url);
+      toast(okMsg);
+    } catch (e) {
+      prompt('Copia este enlace:', url);
+    }
+  }
+
+  function sendTrackToCustomer(o, tr) {
+    const first = String(o.customer_name || '').trim().split(/\s+/)[0] || 'cliente';
+    const phone = '57' + normPhone(o.customer_phone);
+    const url = trackPageUrl(tr.track_token);
+    const txt = `¡Hola ${first}! Tu pedido #${o.order_code} de Deditos Cali ya va en camino 🛵💨.\n\nSigue la ubicación del domiciliario en tiempo real aquí:\n${url}`;
+    dismissedTrackBanners.add(o.id);
+    render();
+    window.open(`https://wa.me/${phone}?text=${encodeURIComponent(txt)}`, '_blank');
   }
 
   // Sincroniza automáticamente los sabores reales de config.js sin duplicados
@@ -224,6 +342,23 @@
       .on('postgres_changes', { event: '*', schema: 'public', table: 'inventory' }, () => {
         loadInventory();
       })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'order_tracking' }, payload => {
+        const r = payload.new;
+        if (!r || !r.order_id) return;
+        const becameActive = r.active && !knownActiveTracks.has(r.order_id);
+        trackingMap[r.order_id] = r;
+        if (r.active) {
+          knownActiveTracks.add(r.order_id);
+          if (becameActive) {
+            playChime();
+            toast(`🛵 Domiciliario inició pedido #${r.order_code} · ¡Envía el rastreo!`);
+          }
+        } else {
+          knownActiveTracks.delete(r.order_id);
+          dismissedTrackBanners.delete(r.order_id);
+        }
+        render();
+      })
       .subscribe(status => {
         if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
           if (channel) { sb.removeChannel(channel); channel = null; }
@@ -236,6 +371,7 @@
   function syncOnResume() {
     if ($('#dashView').classList.contains('hidden')) return;
     loadOrders(true);
+    loadTracking(true);
     loadInventory();
     if (!channel) subscribeRealtime();
   }
@@ -267,9 +403,35 @@
     render();
   }
 
+  // Calcula el timestamp de inicio del bloque programado (para alerta de +3 horas de anticipación)
+  function scheduledStartMs(order) {
+    if (!order || order.when_type !== 'programado' || !order.scheduled_date) return null;
+    const m = String(order.when_text || '').match(/(\d{1,2}):(\d{2})\s*(AM|PM)/i);
+    if (!m) return null;
+    let h = +m[1];
+    const min = +m[2];
+    const ampm = m[3].toUpperCase();
+    if (ampm === 'PM' && h < 12) h += 12;
+    if (ampm === 'AM' && h === 12) h = 0;
+    const [y, mo, d] = String(order.scheduled_date).slice(0, 10).split('-').map(Number);
+    if (!y || !mo || !d) return null;
+    return new Date(y, mo - 1, d, h, min, 0, 0).getTime();
+  }
+
   async function setStatus(id, status, btn) {
     const order = orders.find(o => o.id === id);
     if (!order || order.status === status) return;
+
+    // Alerta si se pasa a preparar con más de 3 horas de anticipación
+    if (status === 'preparando') {
+      const startMs = scheduledStartMs(order);
+      if (startMs && (startMs - Date.now()) > 3 * 3600e3) {
+        const hrs = ((startMs - Date.now()) / 3600e3).toFixed(1);
+        const ok = confirm(`⚠️ ¡Alerta de anticipación!\n\nEste pedido (#${order.order_code}) está programado para dentro de ${hrs} horas (más de 3 horas de anticipación).\n\n¿Seguro que quieres pasarlo a preparación ahora?`);
+        if (!ok) return;
+      }
+    }
+
     if (btn) btn.disabled = true;
 
     const { error } = await sb.from('orders').update({ status }).eq('id', id);
@@ -279,16 +441,22 @@
       return;
     }
     order.status = status;
+    if (status === 'por_despachar') ensureTrackingForOrder(id);
+    if (status === 'entregado' || status === 'cancelado') {
+      if (trackingMap[id]) trackingMap[id].active = false;
+      knownActiveTracks.delete(id);
+      dismissedTrackBanners.delete(id);
+    }
 
-    // Al pasar a preparar/camino/entregado, descuenta si no se había descontado
-    if (['preparando', 'camino', 'entregado'].includes(status) && !order.inventory_deducted) {
+    // Si se rechaza/cancela y estaba descontado, devuelve los deditos al inventario
+    if (status === 'cancelado' && order.inventory_deducted) {
+      await adjustInventoryForOrder(order, +1);
+      toast('✖ Pedido rechazado · Deditos devueltos al inventario');
+    }
+    // Si se reactiva o pasa a activo sin estar descontado, descuenta del inventario
+    else if (status !== 'cancelado' && !order.inventory_deducted) {
       await adjustInventoryForOrder(order, -1);
       toast('📦 Deditos descontados del inventario');
-    }
-    // Si se cancela o vuelve a nuevo y estaba descontado, devuelve el stock
-    else if (['cancelado', 'nuevo'].includes(status) && order.inventory_deducted) {
-      await adjustInventoryForOrder(order, +1);
-      toast('↩ Deditos devueltos al inventario');
     } else {
       render();
     }
@@ -319,6 +487,20 @@
       pushBytes([0x1B, 0x61, 0x00]); // Left
       pushText(sep);
 
+      // 1. ENTREGA
+      pushBytes([0x1B, 0x45, 0x01]);
+      pushText(line('1. ENTREGA'));
+      pushBytes([0x1B, 0x45, 0x00]);
+      pushText(line(`Para: ${o.when_text}`));
+      pushText(line(`Dir: ${addrFull}`));
+      if (o.address_ref) pushText(line(`Ref: ${o.address_ref}`));
+      pushText(line(`Cliente: ${o.customer_name} ${o.customer_phone}`));
+      pushText(sep);
+
+      // 2. PRODUCTO
+      pushBytes([0x1B, 0x45, 0x01]);
+      pushText(line('2. PRODUCTO'));
+      pushBytes([0x1B, 0x45, 0x00]);
       (o.items || []).forEach(i => {
         pushBytes([0x1B, 0x45, 0x01]);
         pushText(line(`${i.count}x ${i.title} ${money(i.total)}`));
@@ -326,19 +508,19 @@
         if (i.detail) pushText(line(`  ${i.detail}`));
       });
       if (dInfo.total) pushText(line(`Total dedos: ${dInfo.total}`));
+      if (o.notes) pushText(line(`Notas: ${o.notes}`));
       pushText(sep);
+
+      // 3. TOTAL
+      pushBytes([0x1B, 0x45, 0x01]);
+      pushText(line('3. TOTAL'));
+      pushBytes([0x1B, 0x45, 0x00]);
       pushText(line(`Subtotal: ${money(o.products_total)}`));
       pushText(line(`Domicilio: ${money(o.delivery_fee)}`));
       pushBytes([0x1B, 0x45, 0x01]);
       pushText(line(`TOTAL: ${money(o.total)}`));
       pushBytes([0x1B, 0x45, 0x00]);
-      pushText(sep);
-      pushText(line(`Dir: ${addrFull}`));
-      if (o.address_ref) pushText(line(`Ref: ${o.address_ref}`));
-      pushText(line(`Para: ${o.when_text}`));
       pushText(line(`Pago: ${o.payment_method}`));
-      pushText(line(`Cliente: ${o.customer_name} ${o.customer_phone}`));
-      if (o.notes) pushText(line(`Notas: ${o.notes}`));
       pushText('\n\n\n');
       pushBytes([0x1D, 0x56, 0x41, 0x10]); // Cut
 
@@ -385,20 +567,21 @@
       <h1>${esc(C.business.name || 'Deditos Cali')}</h1>
       <div class="c">COMANDA #${esc(o.order_code)}<br>${esc(dt)}</div>
       <div class="hr"></div>
-      <div class="blk"><b>PRODUCTOS:</b></div>
+      <div class="blk"><b>1. ENTREGA</b></div>
+      <div class="blk"><b>Para:</b> ${esc(o.when_text)}</div>
+      <div class="blk"><b>Dir:</b> ${esc(addrFull)}${o.address_ref ? `<br><b>Ref:</b> ${esc(o.address_ref)}` : ''}</div>
+      <div class="blk"><b>Cliente:</b> ${esc(o.customer_name)} · ${esc(o.customer_phone)}</div>
+      <div class="hr"></div>
+      <div class="blk"><b>2. PRODUCTO</b></div>
       ${itemsHtml}
       ${dInfo.total ? `<div class="blk"><b>Total dedos: ${dInfo.total}</b>${dParts.length ? `<br>${esc(dParts.join(' · '))}` : ''}</div>` : ''}
+      ${o.notes ? `<div class="blk"><b>Notas:</b> ${esc(o.notes)}</div>` : ''}
       <div class="hr"></div>
+      <div class="blk"><b>3. TOTAL</b></div>
       <div class="row"><span>Subtotal:</span><span>${money(o.products_total)}</span></div>
       <div class="row"><span>Domicilio${o.zone_name ? ` (${esc(o.zone_name)})` : ''}:</span><span>${money(o.delivery_fee)}</span></div>
       <div class="row tot"><span>TOTAL:</span><span>${money(o.total)}</span></div>
-      <div class="hr"></div>
-      <div class="blk"><b>Entrega:</b> Domicilio</div>
-      <div class="blk"><b>Dir:</b> ${esc(addrFull)}${o.address_ref ? `<br><b>Ref:</b> ${esc(o.address_ref)}` : ''}</div>
-      <div class="blk"><b>Para:</b> ${esc(o.when_text)}</div>
-      <div class="blk"><b>Pago:</b> ${esc(o.payment_method)}</div>
-      <div class="blk"><b>Cliente:</b> ${esc(o.customer_name)} · ${esc(o.customer_phone)}</div>
-      ${o.notes ? `<div class="blk"><b>Notas:</b> ${esc(o.notes)}</div>` : ''}
+      <div class="blk" style="margin-top:4px"><b>Pago:</b> ${esc(o.payment_method)}</div>
       <div class="hr"></div>
       <div class="c">¡Gracias por tu pedido!</div>
       <script>window.onload=()=>{window.print();setTimeout(()=>window.close(),400);};<\/script>
@@ -438,6 +621,30 @@
       banner.classList.add('hidden');
     }
 
+    const tBanner = $('#trackBanner');
+    const liveTrackOrders = orders.filter(o =>
+      o.status !== 'entregado' && o.status !== 'cancelado' &&
+      trackingMap[o.id] && trackingMap[o.id].active && !dismissedTrackBanners.has(o.id)
+    );
+    if (tBanner) {
+      if (liveTrackOrders.length) {
+        const firstO = liveTrackOrders[0];
+        const firstTr = trackingMap[firstO.id];
+        const extraTxt = liveTrackOrders.length > 1 ? ` (+${liveTrackOrders.length - 1} más)` : '';
+        tBanner.classList.remove('hidden');
+        tBanner.innerHTML = `
+          <span>🛵 Domiciliario inició pedido <b>#${esc(firstO.order_code)}</b> (${esc(firstO.customer_name)})${extraTxt}</span>
+          <div class="track-banner-btns">
+            <button type="button" id="sendTrackBannerBtn">📲 Enviar rastreo al cliente</button>
+            <button type="button" id="viewTrackBannerBtn" style="background:rgba(255,255,255,.22);color:#fff">📍 Ver mapa</button>
+          </div>`;
+        $('#sendTrackBannerBtn').onclick = () => sendTrackToCustomer(firstO, firstTr);
+        $('#viewTrackBannerBtn').onclick = () => window.open(trackPageUrl(firstTr.track_token), '_blank');
+      } else {
+        tBanner.classList.add('hidden');
+      }
+    }
+
     $('#kpis').innerHTML = `
       <div class="kpi accent"><small>Nuevos por atender</small><b>${pendingCount}</b></div>
       <div class="kpi"><small>Pedidos hoy</small><b>${todayOrders.length}</b></div>
@@ -456,7 +663,6 @@
       return;
     }
 
-    const normPhone = p => String(p || '').replace(/\D/g, '').replace(/^57/, '');
     const itemsSig = o => (o.items || []).map(i => `${i.title}|${i.detail || ''}|${i.count}`).sort().join(';');
     function findConflict(o) {
       if (o.status === 'cancelado' || o.duplicate_reviewed) return null;
@@ -470,6 +676,23 @@
         itemsSig(x) === sig &&
         Math.abs(t - new Date(x.created_at).getTime()) <= 12 * 3600e3
       ) || null;
+    }
+
+    function waNotifyUrl(o) {
+      const first = String(o.customer_name || '').trim().split(/\s+/)[0] || 'cliente';
+      const phone = '57' + normPhone(o.customer_phone);
+      const code = o.order_code || '';
+      const whenTxt = o.when_text ? ` (${o.when_text})` : '';
+      const msgs = {
+        nuevo: `¡Hola ${first}! Recibimos tu pedido #${code} en Deditos Cali${whenTxt}. En breve te confirmamos 🙌`,
+        aceptado: `¡Hola ${first}! Tu pedido #${code} de Deditos Cali fue confirmado ✅. Lo tendremos listo para ${o.when_text || 'la hora acordada'}.`,
+        preparando: `¡Hola ${first}! Ya estamos preparando tu pedido #${code} en Deditos Cali 🔥🧀`,
+        por_despachar: `¡Hola ${first}! Tu pedido #${code} de Deditos Cali ya salió en camino hacia tu dirección 🛵💨 (Total: ${money(o.total)}).`,
+        camino: `¡Hola ${first}! Tu pedido #${code} de Deditos Cali ya salió en camino hacia tu dirección 🛵💨 (Total: ${money(o.total)}).`,
+        entregado: `¡Hola ${first}! Tu pedido #${code} fue entregado ✅. ¡Gracias por elegir Deditos Cali! Cuéntanos qué tal te parecieron 🥰`,
+        cancelado: `¡Hola ${first}! Te escribimos respecto a tu pedido #${code} de Deditos Cali.`
+      };
+      return `https://wa.me/${phone}?text=${encodeURIComponent(msgs[o.status] || msgs.nuevo)}`;
     }
 
     window._orderCardHtml = o => {
@@ -498,30 +721,61 @@
         ? `<div class="dedos-box">🥢 <b>${dInfo.total} deditos</b>${dParts.length ? `: ${dParts.join(' · ')}` : ''} ${o.inventory_deducted ? '· ✅ Descontado' : '· ⏳ Sin descontar'}</div>`
         : '';
 
+      const statusTxt = STATUS_LABELS[o.status] || o.status;
+      const tr = trackingMap[o.id];
+      let trackHtml = '';
+      if (o.status !== 'entregado' && o.status !== 'cancelado') {
+        if (tr && tr.active) {
+          const updAgo = tr.updated_at ? Math.max(0, Math.round((Date.now() - new Date(tr.updated_at).getTime()) / 1000)) : 0;
+          const updLbl = updAgo < 60 ? `Hace ${updAgo} s` : `Hace ${Math.round(updAgo / 60)} min`;
+          trackHtml = `
+            <div class="track-box live">
+              <div class="tb-top"><span>🟢 <b>Domiciliario en ruta</b> · ${updLbl}</span><a href="${trackPageUrl(tr.track_token)}" target="_blank">📍 Ver mapa</a></div>
+              <div class="tb-actions">
+                <button type="button" class="tb-go" data-trk-wa="${o.id}">📲 Enviar rastreo al cliente</button>
+                <button type="button" data-trk-copy="${o.id}">📋 Copiar rastreo</button>
+              </div>
+            </div>`;
+        } else if (o.status === 'preparando' || o.status === 'por_despachar' || o.status === 'camino') {
+          trackHtml = `
+            <div class="track-box">
+              <div class="tb-top"><span>🛵 <b>Seguimiento de envío</b></span><small style="color:var(--muted)">${tr ? 'Listo · esperando inicio' : 'Sin enlace aún'}</small></div>
+              <div class="tb-actions">
+                <button type="button" data-drv-wa="${o.id}">📲 Enviar ruta a domiciliario</button>
+                <button type="button" data-drv-copy="${o.id}">📋 Link domiciliario</button>
+              </div>
+            </div>`;
+        }
+      }
       return `<article class="ocard st-${esc(o.status)} ${conflict ? 'conflict' : ''}">
         <div class="ohead">
           <div><span class="ocode">#${esc(o.order_code)}</span> <span class="otime">· ${esc(timeStr)}</span></div>
-          <span class="badge b-${esc(o.status)}">${o.status === 'nuevo' ? '🆕 NUEVO' : esc(o.status)}</span>
+          <span class="badge b-${esc(o.status)}">${esc(statusTxt)}</span>
         </div>
         ${conflictHtml}
+        <div class="osec">1. Entrega</div>
+        <div class="ometa">
+          <span>🗓️ <b>Para:</b> ${esc(o.when_text)}</span>
+          <span>📍 ${esc(o.address)}${o.barrio ? ', ' + esc(o.barrio) : ''}${o.address_ref ? ` (${esc(o.address_ref)})` : ''}</span>
+          ${o.zone_name ? `<span>🛵 ${esc(o.zone_name)} (${o.distance_km} km) ${mapUrl ? `· <a href="${mapUrl}" target="_blank">🗺️ Ver mapa</a>` : ''}</span>` : ''}
+          <span>🙋 <b>${esc(o.customer_name)}</b> · <a href="tel:${esc(o.customer_phone)}">${esc(o.customer_phone)}</a> · <a href="https://wa.me/${waPhone}" target="_blank">💬 WhatsApp</a></span>
+        </div>
+        <div class="osec">2. Producto</div>
         <div class="oitems">${itemsHtml}</div>
         ${dedosSummary}
-        <div class="ometa">
-          <span>🙋 <b>${esc(o.customer_name)}</b> · <a href="tel:${esc(o.customer_phone)}">${esc(o.customer_phone)}</a> · <a href="https://wa.me/${waPhone}" target="_blank">💬 WhatsApp</a></span>
-          <span>📍 ${esc(o.address)}${o.barrio ? ', ' + esc(o.barrio) : ''}${o.address_ref ? ` (${esc(o.address_ref)})` : ''}</span>
-          ${o.zone_name ? `<span>🛵 ${esc(o.zone_name)} (${o.distance_km} km) · Envío ${money(o.delivery_fee)} ${mapUrl ? `· <a href="${mapUrl}" target="_blank">🗺️ Ver mapa</a>` : ''}</span>` : ''}
-          <span>🗓️ <b>Para:</b> ${esc(o.when_text)}</span>
-          <span>💳 <b>Pago:</b> ${esc(o.payment_method)}</span>
-        </div>
         ${o.notes ? `<div class="onotes">📝 ${esc(o.notes)}</div>` : ''}
-        <div class="ototal"><span>Total</span><strong>${money(o.total)}</strong></div>
+        <div class="osec">3. Total</div>
+        <div class="ototal"><span>Subtotal ${money(o.products_total)} + Envío ${money(o.delivery_fee)} · ${esc(o.payment_method)}</span><strong>${money(o.total)}</strong></div>
+        ${trackHtml}
         <div class="oactions">
-          ${o.status === 'nuevo' ? `<button class="go" data-id="${o.id}" data-s="preparando">🔥 Preparar</button>` : ''}
-          ${o.status === 'preparando' ? `<button class="go" data-id="${o.id}" data-s="camino">🛵 En camino</button><button data-id="${o.id}" data-s="nuevo">↩ Nuevo</button>` : ''}
-          ${o.status === 'camino' ? `<button class="go" data-id="${o.id}" data-s="entregado">✅ Entregado</button><button data-id="${o.id}" data-s="preparando">↩ Preparar</button>` : ''}
+          ${o.status === 'nuevo' ? `<button class="go" data-id="${o.id}" data-s="aceptado">✅ Aceptar</button>` : ''}
+          ${o.status === 'aceptado' ? `<button class="go" data-id="${o.id}" data-s="preparando">🔥 Preparar</button>` : ''}
+          ${o.status === 'preparando' ? `<button class="go" data-id="${o.id}" data-s="por_despachar">📦 Por despachar</button><button data-id="${o.id}" data-s="aceptado">↩ Por preparar</button>` : ''}
+          ${(o.status === 'por_despachar' || o.status === 'camino') ? `<button class="go" data-id="${o.id}" data-s="entregado">✅ Entregado</button><button data-id="${o.id}" data-s="preparando">↩ Preparar</button>` : ''}
           ${o.status === 'cancelado' ? `<button data-id="${o.id}" data-s="nuevo">↩ Reactivar</button>` : ''}
+          <button type="button" data-wa="${o.id}">📲 Avisar</button>
           <button data-print="${o.id}">🖨️ Imprimir</button>
-          ${o.status !== 'cancelado' && o.status !== 'entregado' ? `<button data-id="${o.id}" data-s="cancelado">✖ Cancelar</button>` : ''}
+          ${o.status !== 'cancelado' && o.status !== 'entregado' ? `<button data-id="${o.id}" data-s="cancelado">✖ Rechazar</button>` : ''}
         </div>
       </article>`;
     };
@@ -536,6 +790,33 @@
         if (ord) ord.duplicate_reviewed = true;
         toast('✅ Marcado como pedido válido');
         render();
+      });
+      root.querySelectorAll('.oactions button[data-wa]').forEach(b => b.onclick = () => {
+        const o = orders.find(x => x.id === b.dataset.wa);
+        if (o) window.open(waNotifyUrl(o), '_blank');
+      });
+      root.querySelectorAll('button[data-drv-wa]').forEach(b => b.onclick = async () => {
+        const o = orders.find(x => x.id === b.dataset.drvWa);
+        if (!o) return;
+        const tr = trackingMap[o.id] || await ensureTrackingForOrder(o.id);
+        if (!tr) return;
+        const drvUrl = driverPageUrl(tr.driver_token);
+        const msg = `🛵 Domicilio Deditos Cali · Pedido #${o.order_code}\n👤 ${o.customer_name} (${o.customer_phone})\n📍 ${o.address}${o.barrio ? ', ' + o.barrio : ''}${o.address_ref ? ' (' + o.address_ref + ')' : ''}\n💵 ${money(o.total)} · ${o.payment_method}\n\nAbre este enlace al salir para compartir tu ubicación en vivo:\n${drvUrl}`;
+        const w = window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank');
+        if (!w) copyUrlText(drvUrl, '📋 Enlace de domiciliario copiado');
+      });
+      root.querySelectorAll('button[data-drv-copy]').forEach(b => b.onclick = async () => {
+        const tr = trackingMap[b.dataset.drvCopy] || await ensureTrackingForOrder(b.dataset.drvCopy);
+        if (tr) copyUrlText(driverPageUrl(tr.driver_token), '📋 Link de domiciliario copiado');
+      });
+      root.querySelectorAll('button[data-trk-wa]').forEach(b => b.onclick = () => {
+        const o = orders.find(x => x.id === b.dataset.trkWa);
+        const tr = trackingMap[b.dataset.trkWa];
+        if (o && tr) sendTrackToCustomer(o, tr);
+      });
+      root.querySelectorAll('button[data-trk-copy]').forEach(b => b.onclick = () => {
+        const tr = trackingMap[b.dataset.trkCopy];
+        if (tr) copyUrlText(trackPageUrl(tr.track_token), '📋 Enlace de rastreo copiado');
       });
       root.querySelectorAll('.oactions button[data-print]').forEach(b => b.onclick = () => {
         const o = orders.find(x => x.id === b.dataset.print);
@@ -557,13 +838,13 @@
     const trad = inventory.filter(x => x.size === 'tradicional');
     const mini = inventory.filter(x => x.size === 'mini');
     const sum = arr => arr.reduce((s, x) => s + (x.stock_units || 0), 0);
-    const lowCount = inventory.filter(x => (x.stock_units || 0) <= 20).length;
+    const lowCount = inventory.filter(isLowStock).length;
 
     $('#tabInventory').innerHTML = `<span class="ti">📦</span><span>${lowCount ? `Stock (${lowCount})` : 'Inventario'}</span>`;
     $('#invKpis').innerHTML = `
       <div class="kpi accent"><small>Total Tradicionales</small><b>${sum(trad)}</b></div>
       <div class="kpi"><small>Total Mini</small><b>${sum(mini)}</b></div>
-      <div class="kpi"><small>Sabores con stock bajo (≤20)</small><b>${lowCount}</b></div>`;
+      <div class="kpi"><small>Stock bajo (≤30 Trad / ≤50 Mini)</small><b>${lowCount}</b></div>`;
 
     const INV_FILTERS = [
       { id: 'todos', label: 'Todos' },
@@ -579,9 +860,9 @@
     const cardHtml = r => {
       const meta = flavorMeta[r.flavor_id] || {};
       const st = r.stock_units || 0;
-      const cls = st <= 20 ? 'low' : (st <= 40 ? 'med' : '');
-      const pct = Math.max(0, Math.min(100, Math.round((st / 100) * 100)));
-      const subLbl = st < 0 ? `⚠️ Faltan ${Math.abs(st)} por producir` : (r.size === 'mini' ? 'Mini 5×2 cm' : 'Tradicional 8×2 cm');
+      const cls = st <= lowLimit(r) ? 'low' : (st <= medLimit(r) ? 'med' : '');
+      const pct = Math.max(0, Math.min(100, Math.round((st / medLimit(r)) * 100)));
+      const subLbl = st < 0 ? `⚠️ Faltan ${Math.abs(st)} por producir` : (r.size === 'mini' ? 'Mini 5×2 cm · mín 50' : 'Tradicional 8×2 cm · mín 30');
       return `
         <div class="inv-card ${cls}">
           <div class="inv-top">
@@ -616,8 +897,8 @@
 
     let html = '';
     if (invFilter === 'bajo') {
-      const lows = inventory.filter(x => (x.stock_units || 0) <= 20);
-      html = lows.length ? groupHtml('⚠️ Sabores con stock bajo (≤ 20 und)', lows) : '<div class="empty">🎉 ¡Todo tu inventario está por encima de 20 unidades!</div>';
+      const lows = inventory.filter(isLowStock);
+      html = lows.length ? groupHtml('⚠️ Sabores con stock bajo (≤30 Trad / ≤50 Mini)', lows) : '<div class="empty">🎉 ¡Todo tu inventario está por encima del mínimo (30 Tradicional / 50 Mini)!</div>';
     } else if (invFilter === 'tradicional') {
       html = groupHtml('📏 Tamaño Tradicional (8 × 2 cm)', trad);
     } else if (invFilter === 'mini') {
@@ -663,6 +944,14 @@
 
   function renderCalendar() {
     const y = calDate.getFullYear(), m = calDate.getMonth();
+    const calPane = $('#calendarPane');
+    if (calPane && !calPane.classList.contains('hidden')) {
+      const mStart = new Date(y, m, 1, 0, 0, 0, 0).toISOString();
+      const mEnd = new Date(y, m + 1, 0, 23, 59, 59, 999).toISOString();
+      const ymStart = `${y}-${String(m + 1).padStart(2, '0')}-01`;
+      const ymEnd = `${y}-${String(m + 1).padStart(2, '0')}-${String(new Date(y, m + 1, 0).getDate()).padStart(2, '0')}`;
+      ensureOrdersLoaded(`cal:${y}-${m}`, null, null, `and(created_at.gte.${mStart},created_at.lte.${mEnd}),and(scheduled_date.gte.${ymStart},scheduled_date.lte.${ymEnd})`);
+    }
     const todayD = new Date();
     const todayKey = `${todayD.getFullYear()}-${String(todayD.getMonth() + 1).padStart(2, '0')}-${String(todayD.getDate()).padStart(2, '0')}`;
     if (!calSelectedDay) calSelectedDay = todayKey;
@@ -794,6 +1083,16 @@
         <div style="margin-top:1rem;display:flex;justify-content:flex-end">
           <button class="btn btn-primary" id="savePricesBtn">💾 Guardar precios</button>
         </div>
+      </div>
+      <div class="menu-sec">
+        <h3>📊 Costo unitario estimado por dedito (para Reporte)</h3>
+        <div class="price-grid">
+          <div class="price-row"><span>🥖 Tradicional (8×2 cm) c/u</span><input type="number" min="0" step="50" data-pk="cost:tradicional" value="${po['cost:tradicional'] != null ? po['cost:tradicional'] : ''}" placeholder="Ej: 1100" /></div>
+          <div class="price-row"><span>🤏 Mini (5×2 cm) c/u</span><input type="number" min="0" step="50" data-pk="cost:mini" value="${po['cost:mini'] != null ? po['cost:mini'] : ''}" placeholder="Ej: 750" /></div>
+        </div>
+        <div style="margin-top:1rem;display:flex;justify-content:flex-end">
+          <button class="btn btn-primary" id="saveCostBtn">💾 Guardar costos</button>
+        </div>
       </div>`;
 
     pane.querySelectorAll('.tog-btn[data-tog]').forEach(b => b.onclick = () => {
@@ -824,7 +1123,7 @@
       menuOverrides.payment_overrides = nextPay;
       saveMenuOverrides();
     };
-    $('#savePricesBtn').onclick = () => {
+    const savePriceOverrides = () => {
       const next = {};
       pane.querySelectorAll('.price-row input[data-pk]').forEach(inp => {
         const v = Math.round(+inp.value);
@@ -833,30 +1132,103 @@
       menuOverrides.price_overrides = next;
       saveMenuOverrides();
     };
+    $('#savePricesBtn').onclick = savePriceOverrides;
+    $('#saveCostBtn').onclick = savePriceOverrides;
   }
 
-  // ---------------- Reporte / Cierre + Exportar CSV ----------------
+  // ---------------- Contabilidad, Gastos, Gráficos y CSV ----------------
+  function periodBounds(period) {
+    const now = new Date();
+    const y = now.getFullYear(), m = now.getMonth(), d = now.getDate();
+    const startOfToday = new Date(y, m, d, 0, 0, 0, 0);
+    if (period === 'hoy') return { from: startOfToday, to: new Date(y, m, d, 23, 59, 59, 999) };
+    if (period === '7d') return { from: new Date(y, m, d - 6, 0, 0, 0, 0), to: new Date(y, m, d, 23, 59, 59, 999) };
+    if (period === 'mes') return { from: new Date(y, m, 1, 0, 0, 0, 0), to: new Date(y, m + 1, 0, 23, 59, 59, 999) };
+    if (period === 'mes_ant') return { from: new Date(y, m - 1, 1, 0, 0, 0, 0), to: new Date(y, m, 0, 23, 59, 59, 999) };
+    return { from: null, to: null };
+  }
+
+  function inPeriod(dateObj, bounds) {
+    if (!bounds.from) return true;
+    return dateObj >= bounds.from && dateObj <= bounds.to;
+  }
+
+  function destroyCharts() {
+    Object.values(chartInstances).forEach(ch => { try { ch.destroy(); } catch (e) {} });
+    chartInstances = {};
+  }
+
   function renderReport() {
     const pane = $('#reportPane');
-    if (!pane) return;
-    const now = new Date();
-    const todayStr = now.toDateString();
-    const ym = `${now.getFullYear()}-${now.getMonth()}`;
-    const valid = orders.filter(o => o.status !== 'cancelado').filter(o => {
-      const d = new Date(o.created_at);
-      if (reportPeriod === 'hoy') return d.toDateString() === todayStr;
-      if (reportPeriod === 'mes') return `${d.getFullYear()}-${d.getMonth()}` === ym;
-      return true;
+    if (!pane || pane.classList.contains('hidden')) return;
+    destroyCharts();
+
+    const bounds = periodBounds(reportPeriod);
+    if (reportPeriod === 'mes' || reportPeriod === 'mes_ant') {
+      ensureOrdersLoaded(`rep:${reportPeriod}:${bounds.from.toISOString().slice(0, 7)}`, bounds.from.toISOString(), bounds.to.toISOString());
+    } else if (reportPeriod === 'todo') {
+      ensureOrdersLoaded('rep:todo', null, null);
+    }
+    const allInPeriod = orders.filter(o => inPeriod(new Date(o.created_at), bounds));
+    const valid = allInPeriod.filter(o => o.status !== 'cancelado');
+    const canceled = allInPeriod.filter(o => o.status === 'cancelado');
+    const expList = expenses.filter(e => {
+      const [yy, mm, dd] = String(e.expense_date).slice(0, 10).split('-').map(Number);
+      return inPeriod(new Date(yy, mm - 1, dd, 12, 0, 0), bounds);
     });
 
     const totalSales = valid.reduce((s, o) => s + (o.total || 0), 0);
     const totalDelivery = valid.reduce((s, o) => s + (o.delivery_fee || 0), 0);
-    const totalDeditos = valid.reduce((s, o) => s + calcOrderDeditos(o).total, 0);
-
-    const byPay = {};
-    const byFlavor = {};
+    const totalProducts = valid.reduce((s, o) => s + (o.products_total || 0), 0);
+    const totalExpenses = expList.reduce((s, e) => s + (e.amount || 0), 0);
+    const netProfit = totalSales - totalExpenses;
+    const marginPct = totalSales > 0 ? Math.round((netProfit / totalSales) * 100) : 0;
+    const avgTicket = valid.length ? Math.round(totalSales / valid.length) : 0;
+    let totalDeditos = 0, totalTradDeditos = 0, totalMiniDeditos = 0;
     valid.forEach(o => {
-      byPay[o.payment_method] = (byPay[o.payment_method] || 0) + (o.total || 0);
+      const di = calcOrderDeditos(o);
+      totalDeditos += di.total;
+      totalTradDeditos += di.totalTrad;
+      totalMiniDeditos += di.totalMini;
+    });
+    const po = menuOverrides.price_overrides || {};
+    const costTrad = Number(po['cost:tradicional']) || 0;
+    const costMini = Number(po['cost:mini']) || 0;
+    const hasUnitCost = costTrad > 0 || costMini > 0;
+    const estProdCost = totalTradDeditos * costTrad + totalMiniDeditos * costMini;
+    const grossProdProfit = totalProducts - estProdCost;
+    const prodMarginPct = totalProducts > 0 ? Math.round((grossProdProfit / totalProducts) * 100) : 0;
+
+    // Agregaciones
+    const byPay = {};        // método -> { count, income, expense }
+    const byFlavor = {};     // sabor -> unidades
+    const byMix = { 'Fritos · Tradicional': 0, 'Fritos · Mini': 0, 'Congelados · Tradicional': 0, 'Congelados · Mini': 0 };
+    const dailyMap = {};     // YYYY-MM-DD -> { inc, exp }
+
+    const addDaily = (key, inc, exp) => {
+      if (!dailyMap[key]) dailyMap[key] = { inc: 0, exp: 0 };
+      dailyMap[key].inc += inc;
+      dailyMap[key].exp += exp;
+    };
+
+    valid.forEach(o => {
+      const pm = o.payment_method || 'Otro';
+      if (!byPay[pm]) byPay[pm] = { count: 0, income: 0, expense: 0 };
+      byPay[pm].count += 1;
+      byPay[pm].income += (o.total || 0);
+
+      const d = new Date(o.created_at);
+      const dk = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      addDaily(dk, o.total || 0, 0);
+
+      (o.items || []).forEach(it => {
+        if (it.type && it.type !== 'box') return;
+        const units = (it.boxQty || 0) * (it.count || 1);
+        if (!units) return;
+        const mLbl = (it.mode === 'congelados' ? 'Congelados' : 'Fritos') + ' · ' + (it.size === 'mini' ? 'Mini' : 'Tradicional');
+        if (byMix[mLbl] != null) byMix[mLbl] += units;
+      });
+
       Object.entries(calcOrderDeditos(o).byKey).forEach(([k, q]) => {
         const fid = k.split(':')[1];
         const name = (flavorMeta[fid] && flavorMeta[fid].name) || fid;
@@ -864,42 +1236,182 @@
       });
     });
 
-    const payRows = Object.entries(byPay).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<div class="rep-row"><span>${esc(k)}</span><b>${money(v)}</b></div>`).join('') || '<p style="color:var(--muted);font-size:.85rem">Sin datos</p>';
-    const flavRows = Object.entries(byFlavor).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<div class="rep-row"><span>${esc(k)}</span><b>${v} deditos</b></div>`).join('') || '<p style="color:var(--muted);font-size:.85rem">Sin datos</p>';
+    expList.forEach(e => {
+      const pm = e.payment_method || 'Otro';
+      if (!byPay[pm]) byPay[pm] = { count: 0, income: 0, expense: 0 };
+      byPay[pm].expense += (e.amount || 0);
+      addDaily(String(e.expense_date).slice(0, 10), 0, e.amount || 0);
+    });
+
+    const payRows = Object.entries(byPay).sort((a, b) => b[1].income - a[1].income).map(([k, v]) => {
+      const net = v.income - v.expense;
+      return `<div class="rep-row">
+        <div><b>${esc(k)}</b><small style="display:block;color:var(--muted);font-size:.74rem">${v.count} ped. · Gastos: ${money(v.expense)}</small></div>
+        <div style="text-align:right"><b>${money(v.income)}</b><small style="display:block;color:${net >= 0 ? '#15803d' : '#dc2626'};font-size:.74rem">Neto: ${money(net)}</small></div>
+      </div>`;
+    }).join('') || '<p style="color:var(--muted);font-size:.85rem">Sin movimientos en este periodo.</p>';
+
+    const expRows = expList.map(e => `
+      <div class="rep-row">
+        <div><span class="exp-tag">${esc(e.category)}</span><b>${esc(e.description)}</b><small style="display:block;color:var(--muted);font-size:.74rem">${esc(e.expense_date)} · ${esc(e.payment_method)}</small></div>
+        <div style="display:flex;align-items:center;gap:.45rem"><b style="color:#dc2626">-${money(e.amount)}</b><button class="exp-del" data-del-exp="${esc(e.id)}" title="Eliminar">✕</button></div>
+      </div>`).join('') || '<p style="color:var(--muted);font-size:.85rem">No hay gastos registrados en este periodo.</p>';
+
+    const todayIso = (() => { const n = new Date(); return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`; })();
+    const payOpts = (C.business.paymentMethods || ['Nequi']).concat(['Efectivo / Caja']).map(p => `<option value="${esc(p)}">${esc(p)}</option>`).join('');
 
     pane.innerHTML = `
       <div class="inv-toolbar">
         <div class="filters" style="margin:0">
           <button class="chip ${reportPeriod === 'hoy' ? 'active' : ''}" data-rp="hoy">Hoy</button>
+          <button class="chip ${reportPeriod === '7d' ? 'active' : ''}" data-rp="7d">7 días</button>
           <button class="chip ${reportPeriod === 'mes' ? 'active' : ''}" data-rp="mes">Este mes</button>
+          <button class="chip ${reportPeriod === 'mes_ant' ? 'active' : ''}" data-rp="mes_ant">Mes pasado</button>
           <button class="chip ${reportPeriod === 'todo' ? 'active' : ''}" data-rp="todo">Todo</button>
         </div>
-        <button class="btn btn-primary" id="exportCsvBtn">📥 Descargar CSV (Excel)</button>
+        <div style="display:flex;gap:.45rem;flex-wrap:wrap">
+          <button class="btn btn-primary" id="exportCsvBtn">📥 Ventas CSV</button>
+          <button class="btn btn-ghost" id="exportExpCsvBtn">📥 Gastos CSV</button>
+        </div>
       </div>
+
       <div class="kpis">
-        <div class="kpi accent"><small>Ventas</small><b>${money(totalSales)}</b></div>
-        <div class="kpi"><small>Pedidos válidos</small><b>${valid.length}</b></div>
-        <div class="kpi"><small>Total deditos</small><b>${totalDeditos}</b></div>
-        <div class="kpi"><small>En domicilios</small><b>${money(totalDelivery)}</b></div>
+        <div class="kpi accent"><small>Ingresos totales</small><b>${money(totalSales)}</b><small class="sub">${valid.length} válidos · ${canceled.length} rechazados</small></div>
+        <div class="kpi"><small>Ventas producto</small><b>${money(totalProducts)}</b><small class="sub">${totalDeditos} deditos vendidos</small></div>
+        <div class="kpi"><small>Domicilios cobrados</small><b>${money(totalDelivery)}</b><small class="sub">Ticket prom: ${money(avgTicket)}</small></div>
+        <div class="kpi neg"><small>Gastos / Compras</small><b>${money(totalExpenses)}</b><small class="sub">${expList.length} registro(s)</small></div>
+        <div class="kpi ${netProfit >= 0 ? 'pos' : 'neg'}"><small>Utilidad neta</small><b>${money(netProfit)}</b><small class="sub">Margen: ${marginPct}%</small></div>
+        <div class="kpi ${hasUnitCost ? (grossProdProfit >= 0 ? 'pos' : 'neg') : ''}"><small>Ganancia est. s/ producto</small><b>${hasUnitCost ? money(grossProdProfit) : 'Sin costo'}</b><small class="sub">${hasUnitCost ? `Costo prod: ${money(estProdCost)} · Margen ${prodMarginPct}%` : 'Configura costo unitario en ⚙️ Menú'}</small></div>
       </div>
+
       <div class="rep-grid">
-        <div class="rep-card"><h3>💳 Por método de pago</h3>${payRows}</div>
-        <div class="rep-card"><h3>🥢 Deditos por sabor</h3>${flavRows}</div>
+        <div class="rep-card"><h3>📈 Ingresos vs Gastos diarios</h3><div class="chart-wrap"><canvas id="chartDaily"></canvas></div></div>
+        <div class="rep-card"><h3>💳 Ingresos por cuenta / pago</h3><div class="chart-wrap"><canvas id="chartPay"></canvas></div></div>
+        <div class="rep-card"><h3>🥢 Top sabores (deditos)</h3><div class="chart-wrap"><canvas id="chartFlavors"></canvas></div></div>
+        <div class="rep-card"><h3>📦 Fritos vs Congelados</h3><div class="chart-wrap"><canvas id="chartMix"></canvas></div></div>
+      </div>
+
+      <div class="rep-grid">
+        <div class="rep-card">
+          <h3>🏦 Cuadre por cuenta</h3>
+          ${payRows}
+        </div>
+        <div class="rep-card">
+          <h3>🧾 Registrar gasto / compra</h3>
+          <form class="exp-form" id="expForm">
+            <select id="expCat" required>
+              <option value="Insumos">🧀 Insumos</option>
+              <option value="Domicilios">🛵 Domicilios</option>
+              <option value="Empaques">📦 Empaques</option>
+              <option value="Servicios">⚡ Servicios</option>
+              <option value="Publicidad">📣 Publicidad</option>
+              <option value="Otros">📝 Otros</option>
+            </select>
+            <input type="date" id="expDate" value="${todayIso}" required />
+            <input type="text" id="expDesc" class="span-2" maxlength="100" placeholder="Ej: Queso costeño 5kg, aceite, bolsas..." required />
+            <input type="number" id="expAmt" min="500" step="500" placeholder="Valor ($)" required />
+            <select id="expPay">${payOpts}</select>
+            <button type="submit" class="btn btn-primary span-2" style="justify-content:center">💾 Guardar gasto</button>
+          </form>
+          <div style="max-height:260px;overflow-y:auto">${expRows}</div>
+        </div>
       </div>`;
 
+    // Gráficos con Chart.js
+    if (window.Chart) {
+      const daysSorted = Object.keys(dailyMap).sort();
+      const chartOpts = { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom', labels: { boxWidth: 11, font: { size: 11 } } } } };
+
+      chartInstances.daily = new Chart($('#chartDaily'), {
+        type: 'bar',
+        data: {
+          labels: daysSorted.map(d => d.slice(5)),
+          datasets: [
+            { label: 'Ingresos', data: daysSorted.map(d => dailyMap[d].inc), backgroundColor: '#F37A1F', borderRadius: 6 },
+            { label: 'Gastos', data: daysSorted.map(d => dailyMap[d].exp), backgroundColor: '#ef4444', borderRadius: 6 }
+          ]
+        },
+        options: chartOpts
+      });
+
+      const payLabels = Object.keys(byPay).filter(k => byPay[k].income > 0);
+      chartInstances.pay = new Chart($('#chartPay'), {
+        type: 'doughnut',
+        data: {
+          labels: payLabels.length ? payLabels : ['Sin datos'],
+          datasets: [{ data: payLabels.length ? payLabels.map(k => byPay[k].income) : [1], backgroundColor: payLabels.length ? ['#F37A1F', '#7A3E12', '#22c55e', '#3b82f6', '#eab308'] : ['#eadbcb'] }]
+        },
+        options: chartOpts
+      });
+
+      const flavSorted = Object.entries(byFlavor).sort((a, b) => b[1] - a[1]).slice(0, 7);
+      chartInstances.flav = new Chart($('#chartFlavors'), {
+        type: 'bar',
+        data: {
+          labels: flavSorted.map(x => x[0]),
+          datasets: [{ label: 'Deditos', data: flavSorted.map(x => x[1]), backgroundColor: '#7A3E12', borderRadius: 6 }]
+        },
+        options: { ...chartOpts, indexAxis: 'y', plugins: { legend: { display: false } } }
+      });
+
+      chartInstances.mix = new Chart($('#chartMix'), {
+        type: 'doughnut',
+        data: {
+          labels: Object.keys(byMix),
+          datasets: [{ data: Object.values(byMix), backgroundColor: ['#F37A1F', '#F5B841', '#3b82f6', '#93c5fd'] }]
+        },
+        options: chartOpts
+      });
+    }
+
     pane.querySelectorAll('[data-rp]').forEach(b => b.onclick = () => { reportPeriod = b.dataset.rp; renderReport(); });
-    $('#exportCsvBtn').onclick = () => {
+
+    $('#expForm').onsubmit = async e => {
+      e.preventDefault();
+      const payload = {
+        category: $('#expCat').value,
+        expense_date: $('#expDate').value,
+        description: $('#expDesc').value.trim(),
+        amount: Math.round(+$('#expAmt').value),
+        payment_method: $('#expPay').value
+      };
+      const { error } = await sb.from('expenses').insert(payload);
+      if (error) { alert('No se pudo guardar el gasto: ' + error.message); return; }
+      toast('💾 Gasto registrado');
+      await loadExpenses();
+    };
+
+    pane.querySelectorAll('[data-del-exp]').forEach(b => b.onclick = async () => {
+      if (!confirm('¿Eliminar este gasto?')) return;
+      const { error } = await sb.from('expenses').delete().eq('id', b.dataset.delExp);
+      if (error) { alert(error.message); return; }
+      toast('🗑️ Gasto eliminado');
+      await loadExpenses();
+    });
+
+    const downloadCsv = (filename, headers, rows) => {
       const q = v => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`;
-      const headers = ['Orden', 'Fecha', 'Estado', 'Cliente', 'Celular', 'Direccion', 'Barrio', 'Zona', 'Productos', 'Subtotal', 'Domicilio', 'Total', 'Pago', 'Entrega'];
-      const lines = [headers.join(',')].concat(valid.map(o => {
-        const itemsTxt = (o.items || []).map(i => `${i.count}x ${i.title}${i.detail ? ' (' + i.detail + ')' : ''}`).join(' | ');
-        return [o.order_code, o.created_at, o.status, o.customer_name, o.customer_phone, o.address, o.barrio || '', o.zone_name || '', itemsTxt, o.products_total, o.delivery_fee, o.total, o.payment_method, o.when_text].map(q).join(',');
-      }));
+      const lines = [headers.join(',')].concat(rows.map(r => r.map(q).join(',')));
       const blob = new Blob(['\uFEFF' + lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
-      a.download = `deditos-cali-${reportPeriod}.csv`;
+      a.download = filename;
       a.click();
+    };
+
+    $('#exportCsvBtn').onclick = () => {
+      const headers = ['Orden', 'Fecha', 'Estado', 'Cliente', 'Celular', 'Direccion', 'Barrio', 'Zona', 'Productos', 'Subtotal', 'Domicilio', 'Total', 'Pago', 'Entrega'];
+      const rows = valid.map(o => {
+        const itemsTxt = (o.items || []).map(i => `${i.count}x ${i.title}${i.detail ? ' (' + i.detail + ')' : ''}`).join(' | ');
+        return [o.order_code, o.created_at, o.status, o.customer_name, o.customer_phone, o.address, o.barrio || '', o.zone_name || '', itemsTxt, o.products_total, o.delivery_fee, o.total, o.payment_method, o.when_text];
+      });
+      downloadCsv(`deditos-ventas-${reportPeriod}.csv`, headers, rows);
+    };
+
+    $('#exportExpCsvBtn').onclick = () => {
+      const headers = ['Fecha', 'Categoria', 'Descripcion', 'Valor', 'Cuenta'];
+      const rows = expList.map(e => [e.expense_date, e.category, e.description, e.amount, e.payment_method]);
+      downloadCsv(`deditos-gastos-${reportPeriod}.csv`, headers, rows);
     };
   }
 

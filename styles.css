@@ -301,6 +301,10 @@ input[type=range] { width: 100%; accent-color: var(--orange); margin: 1rem 0; he
 input[type=text], input[type=tel], textarea { width: 100%; border: 2px solid #ecd9c5; background: #fff; border-radius: 14px; padding: .8rem 1rem; font-size: .95rem; color: var(--text); transition: border .2s; }
 input:focus, textarea:focus { outline: none; border-color: var(--orange); }
 .field.error input { border-color: #ef4444; }
+.barrio-wrap { position: relative; }
+.barrio-list { position: absolute; top: 100%; left: 0; right: 0; z-index: 1002; background: #fff; list-style: none; margin: .25rem 0 0; padding: .3rem; border-radius: 14px; border: 1.5px solid #eadbcb; box-shadow: var(--shadow-lg); max-height: 210px; overflow-y: auto; }
+.barrio-list li { padding: .55rem .75rem; border-radius: 9px; cursor: pointer; font-size: .86rem; color: var(--text); }
+.barrio-list li:hover { background: var(--cream); color: var(--orange-d); font-weight: 600; }
 .search-results { position: absolute; top: 100%; left: 0; right: 0; z-index: 1001; background: #fff; list-style: none; margin: .3rem 0 0; padding: .3rem; border-radius: 14px; box-shadow: var(--shadow-lg); max-height: 260px; overflow-y: auto; }
 .search-results:empty { display: none; }
 .search-results li { padding: .7rem .8rem; border-radius: 10px; cursor: pointer; font-size: .88rem; }

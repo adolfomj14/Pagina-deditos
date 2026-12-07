@@ -16,18 +16,29 @@ window.DEDITOS_CONFIG = {
     storeLocation: { lat: 3.414305913204554, lng: -76.52466401779127 },
     storeAddressText: "Cali, Valle del Cauca",
     pickupEnabled: false,
-    // [PENDIENTE] Horario de entregas y días de anticipación para programar
-    openHour: 9,          // 9:00 AM
-    closeHour: 19,        // 7:00 PM
+    // Atención al cliente: 8:00 AM a 5:00 PM
+    supportOpenHour: 8,
+    supportCloseHour: 17,
+    // Horario hábil de preparación para contar las horas de anticipación (7:00 AM a 5:00 PM)
+    prepOpenHour: 7,
+    prepCloseHour: 17,
+    // Bloques de pedidos programados: 6:00 AM a 7:00 PM en bloques de 1 hora (12:00 PM - 1:00 PM bloqueado)
+    openHour: 6,          // 6:00 AM
+    closeHour: 19,        // 7:00 PM (último bloque: 6:00 PM - 7:00 PM)
+    blockedHours: [12],   // 12:00 PM - 1:00 PM sin reservas
     slotMinutes: 60,
-    minLeadHours: 2,      // mínimo de horas de anticipación para un pedido programado
+    minLeadHours: 2,      // hasta 40 dedos = 2h, 41-100 dedos = 4h, >100 dedos = 6h
+    leadHoursByQty: [
+      { maxUnits: 40, hours: 2 },
+      { maxUnits: 100, hours: 4 },
+      { maxUnits: 999999, hours: 6 }
+    ],
     maxDaysAhead: 15,
     closedWeekdays: [],   // 0 = domingo, 1 = lunes ... ej. [0] para no atender domingos
-    paymentMethods: ["Nequi", "Daviplata", "Transferencia Bancolombia", "Efectivo contra entrega", "Breb"], // [PENDIENTE]
+    paymentMethods: ["Nequi", "Transferencia Bancolombia", "Breb"],
     // Datos que ve el cliente al elegir un método de pago (deja vacío "" si no aplica copiar)
     paymentDetails: {
       "Nequi": { label: "Número Nequi", value: "300 000 0000", note: "Envía el comprobante por WhatsApp." }, // [PENDIENTE]
-      "Daviplata": { label: "Número Daviplata", value: "300 000 0000", note: "Envía el comprobante por WhatsApp." }, // [PENDIENTE]
       "Transferencia Bancolombia": { label: "Cuenta Ahorros Bancolombia", value: "000-000000-00", note: "Envía el comprobante por WhatsApp." }, // [PENDIENTE]
       "Breb": { label: "Llave Bre-B", value: "@deditoscali", note: "Envía el comprobante por WhatsApp." } // [PENDIENTE]
     }
@@ -48,10 +59,54 @@ window.DEDITOS_CONFIG = {
 
   // [PENDIENTE] Radios de domicilio desde tu cocina (en km) con su precio
   deliveryZones: [
-    { name: "Zona 1", maxKm: 2,  price: 5000,  color: "#22c55e" },
-    { name: "Zona 2", maxKm: 4,  price: 7000,  color: "#eab308" },
-    { name: "Zona 3", maxKm: 6,  price: 10000,  color: "#f97316" },
-    { name: "Zona 4", maxKm: 10, price: 16000, color: "#ef4444" }
+    { name: "Zona 1", maxKm: 5,  price: 5000,  color: "#22c55e" },
+    { name: "Zona 2", maxKm: 8,  price: 7000,  color: "#eab308" },
+    { name: "Zona 3", maxKm: 11, price: 10000, color: "#f97316" },
+    { name: "Zona 4", maxKm: 16, price: 16000, color: "#ef4444" }
+  ],
+
+  // Lista de barrios de Cali para seleccionar al escribir la dirección
+  caliBarrios: [
+    "Aguablanca", "Alameda", "Alfonso López", "Alto Jordán", "Altos de Menga",
+    "Aranjuez", "Asturias", "Atanasio Girardot", "Bajos de Ciudad Jardín",
+    "Barrio Obrero", "Base Aérea", "Belalcázar", "Belén", "Bellavista",
+    "Benjamín Herrera", "Bochalema", "Bolivariano", "Brisas de los Álamos",
+    "Buenos Aires", "Calima", "Calimío Norte", "Cali Bella", "Camino Real",
+    "Caney", "Capri", "Centenario", "Champagnat", "Chapinero", "Chiminangos",
+    "Chipichape", "Ciudad 2000", "Ciudad Córdoba", "Ciudad Jardín",
+    "Ciudadela Comfandi", "Ciudadela Pasoancho", "Colseguros", "Comuneros",
+    "Conquistadores", "Cristales", "Cuarto de Legua", "Departamental",
+    "Desepaz", "El Bosque", "El Caney", "El Cedro", "El Cortijo",
+    "El Dorado", "El Guabal", "El Ingenio", "El Jardín", "El Lido",
+    "El Limonar", "El Nacional", "El Peñón", "El Pondaje", "El Prado",
+    "El Refugio", "El Sena", "El Troncal", "El Vallado", "Eucarístico",
+    "Fenalco Kennedy", "Flora Industrial", "Floralia", "Fray Damián",
+    "Granada", "Guadalupe", "Guayaquil", "Hacienda Kachipay", "Jorge Isaacs",
+    "Juanambú", "Junín", "La Base", "La Campiña", "La Cascada", "La Flora",
+    "La Floresta", "La Fortaleza", "La Hacienda", "La Independencia",
+    "La Merced", "La Nave", "La Nueva Base", "La Rivera", "La Selva",
+    "Las Acacias", "Las Américas", "Las Ceibas", "Las Delicias", "Las Granjas",
+    "Libertadores", "Lili", "Loma de la Cruz", "Loma Linda", "Los Alcázares",
+    "Los Andes", "Los Cámbulos", "Los Chorros", "Los Farallones",
+    "Los Guaduales", "Los Libertadores", "Los Mangos", "Lourdes",
+    "Manuela Beltrán", "Marroquín", "Mayapán Las Vegas", "Meléndez", "Menga",
+    "Miraflores", "Mojica", "Morichal", "Nápoles", "Normandía",
+    "Nueva Floresta", "Nueva Tequendama", "Olaya Herrera", "Pampa Linda",
+    "Panamericano", "Pance", "Parque del Perro", "Paso del Comercio",
+    "Pasoancho", "Petecuy", "Pizamos", "Polvorines", "Popular",
+    "Porvenir", "Prados de Oriente", "Prados del Limonar", "Prados del Norte",
+    "Primavera", "Primero de Mayo", "Puerta del Sol", "Quintaparedes",
+    "Quintas de Don Simón", "República de Israel", "Salomia", "San Antonio",
+    "San Bosco", "San Carlos", "San Cayetano", "San Fernando Nuevo",
+    "San Fernando Viejo", "San Juan Bosco", "San Judas", "San Nicolás",
+    "San Pedro", "San Vicente", "Santa Anita", "Santa Bárbara",
+    "Santa Elena", "Santa Fe", "Santa Mónica", "Santa Mónica Residencial",
+    "Santa Rita", "Santa Rosa", "Santa Teresita", "Santo Domingo",
+    "Saavedra Galindo", "Siloé", "Simón Bolívar", "Sucre", "Tequendama",
+    "Terrón Colorado", "Torres de Comfandi", "Ulpiano Lloreda",
+    "Unicentro / Valle del Lili", "Urbanización Tequendama", "Valle del Lili",
+    "Versalles", "Villa Colombia", "Villa del Lago", "Villa del Prado",
+    "Villa del Sur", "Villanueva", "Vipasa", "Yira Castro"
   ],
 
   // Modos de preparación (precios distintos por modo)

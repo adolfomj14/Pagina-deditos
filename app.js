@@ -545,6 +545,7 @@
     $$('#cartList [data-go]').forEach(el => el.onclick = e => { e.preventDefault(); showView(el.dataset.go); });
     renderSummary();
     renderAsapNote();
+    if (CO.when === 'programado') renderDates();
     if (typeof updateFloat === 'function') updateFloat();
   }
   $('#cartBtn').onclick = () => showView('pedido');
@@ -620,33 +621,6 @@
     renderSummary();
   }
 
-  async function geocode(q) {
-    // Normaliza abreviaturas colombianas comunes para mejorar búsqueda
-    const clean = q.replace(/\bcra\.?\b/gi, 'Carrera').replace(/\bcll?\.?\b/gi, 'Calle').replace(/\bav\.?\b/gi, 'Avenida');
-    // 1) Photon (OSM, rápido y sin bloqueo CORS/file://)
-    try {
-      const pUrl = `https://photon.komoot.io/api/?q=${encodeURIComponent(clean + ', Cali, Colombia')}&lat=3.4516&lon=-76.5320&limit=6&lang=es`;
-      const r = await fetch(pUrl);
-      if (r.ok) {
-        const d = await r.json();
-        const feats = (d.features || []).filter(f => {
-          const [lon, lat] = f.geometry.coordinates;
-          return lat >= 3.28 && lat <= 3.58 && lon >= -76.64 && lon <= -76.42;
-        });
-        if (feats.length) {
-          return feats.map(f => {
-            const p = f.properties || {};
-            const parts = [p.name, p.street && (p.housenumber ? `${p.street} # ${p.housenumber}` : p.street), p.district || p.suburb, p.city].filter(Boolean);
-            return { lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0], display_name: [...new Set(parts)].join(', ') || 'Cali' };
-          });
-        }
-      }
-    } catch (e) { /* fallback a Nominatim */ }
-    // 2) Fallback: Nominatim
-    const nUrl = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&countrycodes=co&viewbox=-76.62,3.56,-76.44,3.30&bounded=1&q=${encodeURIComponent(clean + ', Cali')}`;
-    const res = await fetch(nUrl, { headers: { 'Accept-Language': 'es' } });
-    return res.json();
-  }
   async function reverseGeocode(ll) {
     try {
       const res = await fetch(`https://photon.komoot.io/reverse?lat=${ll.lat}&lon=${ll.lng}`);
@@ -657,26 +631,6 @@
     } catch (e) { /* sin conexión: el cliente escribe la dirección */ }
   }
 
-  async function doSearch() {
-    const q = $('#addrSearch').value.trim();
-    const ul = $('#searchResults');
-    if (q.length < 3) return;
-    ul.innerHTML = '<li>Buscando… 🔎</li>';
-    try {
-      const res = await geocode(q);
-      if (!res.length) { ul.innerHTML = '<li>No encontramos esa dirección. Prueba con el barrio o toca el mapa directamente 👆</li>'; setTimeout(() => ul.innerHTML = '', 4000); return; }
-      ul.innerHTML = res.map((r, i) => `<li data-i="${i}">📍 ${r.display_name.replace(/, Colombia$/, '')}</li>`).join('');
-      $$('li', ul).forEach(li => li.onclick = () => {
-        const r = res[+li.dataset.i];
-        ul.innerHTML = '';
-        map.setView([+r.lat, +r.lon], 16);
-        setHome({ lat: +r.lat, lng: +r.lon }, true);
-        if (!CO.addrTouched && /\d/.test(q)) $('#address').value = q;
-      });
-    } catch (e) { ul.innerHTML = '<li>Error al buscar. Toca el mapa para ubicarte.</li>'; }
-  }
-  $('#addrSearchBtn').onclick = doSearch;
-  $('#addrSearch').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); doSearch(); } };
   $('#geoBtn').onclick = () => {
     if (!navigator.geolocation) return toast('Tu navegador no permite ubicación');
     toast('Buscando tu ubicación… 📡');
@@ -685,8 +639,30 @@
       map.setView([ll.lat, ll.lng], 16); setHome(ll, true);
     }, () => toast('No pudimos obtener tu ubicación. Toca el mapa 👆'), { enableHighAccuracy: true, timeout: 10000 });
   };
+
+  // Lista desplegable de barrios de Cali
+  const BARRIOS = (C.caliBarrios || []).slice().sort((a, b) => a.localeCompare(b, 'es'));
+  function renderBarrioList(q = '') {
+    const ul = $('#barrioList');
+    if (!ul) return;
+    const norm = s => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const nq = norm(q.trim());
+    const matches = nq ? BARRIOS.filter(b => norm(b).includes(nq)) : BARRIOS;
+    if (!matches.length) { ul.classList.add('hidden'); return; }
+    ul.innerHTML = matches.slice(0, 40).map(b => `<li>${b}</li>`).join('');
+    ul.classList.remove('hidden');
+    $$('li', ul).forEach(li => li.onmousedown = e => {
+      e.preventDefault();
+      $('#barrio').value = li.textContent;
+      $('#barrio').dataset.touched = 1;
+      ul.classList.add('hidden');
+    });
+  }
+  $('#barrio').onfocus = () => renderBarrioList($('#barrio').value);
+  $('#barrio').oninput = () => { $('#barrio').dataset.touched = 1; renderBarrioList($('#barrio').value); };
+  $('#barrio').onblur = () => setTimeout(() => { if ($('#barrioList')) $('#barrioList').classList.add('hidden'); }, 150);
+
   $('#address').oninput = () => { CO.addrTouched = true; };
-  $('#barrio').oninput = () => { $('#barrio').dataset.touched = 1; };
   $('#custPhone').oninput = () => {
     $('#custPhone').value = $('#custPhone').value.replace(/[^\d+\s-]/g, '').slice(0, 15);
   };
@@ -713,21 +689,148 @@
      ========================================================= */
   const DAYS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
   const MONTHS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
-  const fmtHour = (h, m) => `${((h + 11) % 12) + 1}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
+  const fmtHour = (h, m = 0) => `${((h + 11) % 12) + 1}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
   const dateKey = d => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+  const isoDate = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+  let stockMap = null;      // uso interno: solo para validar entrega inmediata sin mostrar cantidades
+  let slotUsageMap = {};    // { "YYYY-MM-DD|bloque": { count, max } }
+
+  function cartDeditos() {
+    return cart.reduce((s, it) => s + (it.type === 'box' && it.boxQty ? it.boxQty * (it.count || 1) : 0), 0);
+  }
+
+  async function fetchStockSilent() {
+    const sb = C.supabase;
+    if (!sb || !sb.url || !sb.anonKey) return;
+    try {
+      const r = await fetch(`${sb.url.replace(/\/$/, '')}/rest/v1/inventory?select=id,stock_units`, {
+        headers: { 'apikey': sb.anonKey, 'Authorization': `Bearer ${sb.anonKey}` }
+      });
+      if (!r.ok) return;
+      const rows = await r.json();
+      if (Array.isArray(rows) && rows.some(x => (x.stock_units || 0) !== 0)) {
+        stockMap = {};
+        rows.forEach(x => { stockMap[x.id] = x.stock_units || 0; });
+        if (CO.when === 'asap') renderAsapNote();
+      }
+    } catch (e) {}
+  }
+
+  function hasStockForAsap() {
+    if (!stockMap) return true;
+    const needed = {};
+    cart.forEach(it => {
+      if (it.type !== 'box' || !it.boxQty || !Array.isArray(it.flavors) || !it.flavors.length) return;
+      const units = it.boxQty * (it.count || 1);
+      const base = Math.floor(units / it.flavors.length);
+      let rem = units % it.flavors.length;
+      it.flavors.forEach(fid => {
+        const add = base + (rem > 0 ? 1 : 0);
+        if (rem > 0) rem--;
+        const k = `${it.size}:${fid}`;
+        needed[k] = (needed[k] || 0) + add;
+      });
+    });
+    return Object.entries(needed).every(([k, req]) => {
+      const avail = Object.prototype.hasOwnProperty.call(stockMap, k) ? stockMap[k] : null;
+      return avail === null || avail >= req;
+    });
+  }
+
+  async function fetchSlotUsage() {
+    const sb = C.supabase;
+    if (!sb || !sb.url || !sb.anonKey) return;
+    try {
+      const from = new Date();
+      const to = new Date(from.getTime() + (C.business.maxDaysAhead + 1) * 864e5);
+      const r = await fetch(`${sb.url.replace(/\/$/, '')}/rest/v1/rpc/get_slot_usage`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'apikey': sb.anonKey, 'Authorization': `Bearer ${sb.anonKey}` },
+        body: JSON.stringify({ p_from: isoDate(from), p_to: isoDate(to) })
+      });
+      if (!r.ok) return;
+      const rows = await r.json();
+      slotUsageMap = {};
+      (rows || []).forEach(x => {
+        const part = String(x.when_text || '').split(' · ')[1] || x.when_text;
+        slotUsageMap[`${x.scheduled_date}|${part}`] = { count: x.order_count || 0, max: x.max_deditos || 0 };
+      });
+      if (CO.when === 'programado') renderDates();
+    } catch (e) {}
+  }
+
+  function requiredLeadHours() {
+    const qty = cartDeditos();
+    const rules = C.business.leadHoursByQty || [{ maxUnits: 40, hours: 2 }, { maxUnits: 100, hours: 4 }, { maxUnits: 999999, hours: 6 }];
+    const hit = rules.find(r => qty <= r.maxUnits);
+    return hit ? hit.hours : (C.business.minLeadHours || 2);
+  }
+
+  // Suma horas de anticipación solo dentro del horario hábil de cocina (ej: 7 AM - 5 PM, sin contar 12-1 PM ni la noche)
+  function earliestWorkingTime(fromMs, leadHours) {
+    const prepOpen = (C.business.prepOpenHour ?? 7) * 60;
+    const prepClose = (C.business.prepCloseHour ?? 17) * 60;
+    const blocked = C.business.blockedHours || [];
+    const closed = C.business.closedWeekdays || [];
+
+    const intervals = [];
+    let start = prepOpen;
+    for (let h = C.business.prepOpenHour ?? 7; h < (C.business.prepCloseHour ?? 17); h++) {
+      if (blocked.includes(h)) {
+        if (h * 60 > start) intervals.push([start, h * 60]);
+        start = (h + 1) * 60;
+      }
+    }
+    if (prepClose > start) intervals.push([start, prepClose]);
+
+    let rem = leadHours * 60;
+    const cur = new Date(fromMs);
+    for (let dayOffset = 0; dayOffset < 30; dayOffset++) {
+      const day = new Date(cur.getFullYear(), cur.getMonth(), cur.getDate() + dayOffset, 0, 0, 0, 0);
+      if (closed.includes(day.getDay())) continue;
+      const curMin = dayOffset === 0 ? (cur.getHours() * 60 + cur.getMinutes()) : 0;
+      for (const [a, b] of intervals) {
+        const eff = Math.max(a, curMin);
+        if (b > eff) {
+          const avail = b - eff;
+          if (rem <= avail) {
+            const targetMin = eff + rem;
+            return new Date(day.getFullYear(), day.getMonth(), day.getDate(), Math.floor(targetMin / 60), targetMin % 60, 0, 0).getTime();
+          }
+          rem -= avail;
+        }
+      }
+    }
+    return fromMs + leadHours * 3600e3;
+  }
 
   function slotsFor(date) {
     const out = [];
-    const { openHour, closeHour, slotMinutes, minLeadHours } = C.business;
-    const minTime = Date.now() + minLeadHours * 3600e3;
-    for (let t = openHour * 60; t <= closeHour * 60; t += slotMinutes) {
-      const d = new Date(date); d.setHours(Math.floor(t / 60), t % 60, 0, 0);
-      out.push({ label: fmtHour(Math.floor(t / 60), t % 60), ok: d.getTime() >= minTime });
+    const { openHour, closeHour, blockedHours = [] } = C.business;
+    const leadH = requiredLeadHours();
+    const minTime = earliestWorkingTime(Date.now(), leadH);
+    const dStr = isoDate(date);
+    const myDeditos = cartDeditos();
+
+    for (let h = openHour; h < closeHour; h++) {
+      if (blockedHours.includes(h)) continue; // ej: 12 PM - 1 PM bloqueado
+      const d = new Date(date); d.setHours(h, 0, 0, 0);
+      const label = `${fmtHour(h)} - ${fmtHour(h + 1)}`;
+      const usage = slotUsageMap[`${dStr}|${label}`] || { count: 0, max: 0 };
+      const fullByCap = usage.count >= 2 || usage.max > 100 || (usage.count >= 1 && myDeditos > 100);
+      out.push({ label, ok: d.getTime() >= minTime && !fullByCap, full: fullByCap });
     }
     return out;
   }
 
   function renderDates() {
+    const leadH = requiredLeadHours();
+    const qty = cartDeditos();
+    const prepO = fmtHour(C.business.prepOpenHour ?? 7), prepC = fmtHour(C.business.prepCloseHour ?? 17);
+    if ($('#leadNote')) {
+      $('#leadNote').innerHTML = `⏳ Tu pedido (${qty} deditos) requiere <b>${leadH} horas hábiles</b> de anticipación (contadas en horario de cocina ${prepO} – ${prepC}).`;
+    }
     const days = [];
     const now = new Date();
     for (let i = 0; i <= C.business.maxDaysAhead; i++) {
@@ -735,6 +838,11 @@
       if (C.business.closedWeekdays.includes(d.getDay())) continue;
       if (!slotsFor(d).some(s => s.ok)) continue;
       days.push(d);
+    }
+    if (!days.length) {
+      $('#dateChips').innerHTML = '<span style="color:var(--muted);font-size:.85rem">No hay fechas disponibles.</span>';
+      $('#timeChips').innerHTML = '';
+      return;
     }
     if (!CO.date || !days.some(d => dateKey(d) === dateKey(CO.date))) CO.date = days[0];
     $('#dateChips').innerHTML = days.map((d, i) => {
@@ -744,26 +852,36 @@
     $$('#dateChips .chip').forEach(b => b.onclick = () => { CO.date = new Date(+b.dataset.k); CO.time = null; renderDates(); });
     const slots = slotsFor(CO.date);
     if (CO.time && !slots.find(s => s.label === CO.time && s.ok)) CO.time = null;
-    $('#timeChips').innerHTML = slots.map(s => `<button class="chip ${CO.time === s.label ? 'active' : ''}" ${s.ok ? '' : 'disabled'} data-t="${s.label}">${s.label}</button>`).join('');
+    $('#timeChips').innerHTML = slots.map(s => `<button class="chip ${CO.time === s.label ? 'active' : ''}" ${s.ok ? '' : 'disabled'} data-t="${s.label}">${s.label}${s.full ? ' (Lleno)' : ''}</button>`).join('');
     $$('#timeChips .chip').forEach(b => b.onclick = () => { CO.time = b.dataset.t; renderDates(); });
     renderSummary();
   }
 
-  function isOpenNow() {
+  function isSupportOpen() {
     const n = new Date(), h = n.getHours() + n.getMinutes() / 60;
-    return !C.business.closedWeekdays.includes(n.getDay()) && h >= C.business.openHour && h < C.business.closeHour;
+    const o = C.business.supportOpenHour ?? 8, c = C.business.supportCloseHour ?? 17;
+    return !C.business.closedWeekdays.includes(n.getDay()) && h >= o && h < c;
   }
   function renderAsapNote() {
-    const { openHour, closeHour } = C.business;
-    const hoursMsg = isOpenNow() ? '' : `<p style="margin:.35rem 0 0">🌙 <b>Nota:</b> Ahora estamos fuera de horario (${fmtHour(openHour, 0)} – ${fmtHour(closeHour, 0)}). Te recomendamos <b>Programar fecha y hora</b>.</p>`;
+    const o = C.business.supportOpenHour ?? 8, c = C.business.supportCloseHour ?? 17;
+    if (!hasStockForAsap()) {
+      CO.asapAccepted = false;
+      $('#asapNote').innerHTML = `
+        <div class="asap-alert">
+          <b>⏳ No disponible para entrega inmediata</b>
+          <p>En este momento no tenemos disponibilidad inmediata para tu pedido. Por favor elige <b>Programar fecha y hora</b>.</p>
+        </div>`;
+      return;
+    }
+    const hrs = isSupportOpen() ? '' : `<p style="margin:.3rem 0 0">🌙 Atención al cliente: ${fmtHour(o)} – ${fmtHour(c)}. Te recomendamos programar.</p>`;
     $('#asapNote').innerHTML = `
       <div class="asap-alert">
-        <b>⚠️ Verificación obligatoria por WhatsApp</b>
-        <p>La entrega inmediata <b>NO se confirma automáticamente</b>. Primero verificamos disponibilidad en cocina; <b>de lo contrario no se puede entregar de inmediato</b>.</p>
-        ${hoursMsg}
+        <b>⚠️ Requiere confirmación por WhatsApp</b>
+        <p>Sin nuestra confirmación por WhatsApp, la entrega inmediata <b>no es válida</b>.</p>
+        ${hrs}
         <label class="asap-check">
           <input type="checkbox" id="asapConfirm" ${CO.asapAccepted ? 'checked' : ''} />
-          <span>Entiendo que debo esperar la confirmación por WhatsApp para que mi entrega inmediata sea válida.</span>
+          <span>Entiendo que debo esperar confirmación por WhatsApp.</span>
         </label>
       </div>`;
     $('#asapConfirm').onchange = e => { CO.asapAccepted = e.target.checked; };
@@ -773,8 +891,8 @@
     $$('#whenSeg .when-opt').forEach(x => x.classList.toggle('active', x === b));
     $('#scheduleBlock').classList.toggle('hidden', CO.when !== 'programado');
     $('#asapNote').classList.toggle('hidden', CO.when !== 'asap');
-    if (CO.when === 'programado') renderDates();
-    else { renderAsapNote(); renderSummary(); }
+    if (CO.when === 'programado') { fetchSlotUsage(); renderDates(); }
+    else { fetchStockSilent(); renderAsapNote(); renderSummary(); }
   });
 
   /* ---------------- Pago ---------------- */
@@ -823,14 +941,19 @@
     const mark = id => $('#' + id).closest('.field').classList.add('error');
     if (step === 0 && !cart.length) return 'Agrega al menos una caja de deditos antes de continuar.';
     if (step === 1 && CO.delivery === 'domicilio') {
-      if (!CO.latlng) return 'Ubica tu dirección en el mapa tocando o buscando.';
+      if (!CO.latlng) return 'Ubica tu dirección en el mapa usando tu ubicación o tocando el mapa.';
       if (!CO.zone) return 'Tu dirección está fuera de la zona de cobertura.';
       if (!$('#address').value.trim()) { mark('address'); return 'Escribe tu dirección exacta.'; }
+      if (!$('#barrio').value.trim()) { mark('barrio'); return 'Escribe o selecciona tu barrio.'; }
+      if (!$('#addressRef').value.trim()) { mark('addressRef'); return 'Escribe apto, casa o indicaciones.'; }
     }
     if (step === 2) {
       if (!CO.when) return 'Elige si quieres Entrega inmediata o Programar fecha y hora.';
-      if (CO.when === 'programado' && (!CO.date || !CO.time)) return 'Escoge el día y la hora de entrega.';
-      if (CO.when === 'asap' && !CO.asapAccepted) return 'Marca la casilla confirmando que esperarás verificación por WhatsApp.';
+      if (CO.when === 'programado' && (!CO.date || !CO.time)) return 'Escoge el día y el bloque de hora.';
+      if (CO.when === 'asap') {
+        if (!hasStockForAsap()) return 'No hay disponibilidad para entrega inmediata. Programa fecha y hora.';
+        if (!CO.asapAccepted) return 'Marca la casilla confirmando que esperarás verificación por WhatsApp.';
+      }
     }
     if (step === 3) {
       const name = $('#custName').value.trim();
@@ -922,26 +1045,35 @@
     const L = [];
     L.push(`*🥢 NUEVO PEDIDO · ${C.business.name}*`);
     L.push(`Pedido #${id}`, '');
-    L.push('*Productos:*');
+
+    // 1. ENTREGA
+    L.push('*1. ENTREGA*');
+    L.push(`🗓️ *Para:* ${whenText()}`);
+    if (CO.delivery === 'domicilio') {
+      L.push(`📍 ${$('#address').value.trim()}${$('#barrio').value.trim() ? ', ' + $('#barrio').value.trim() : ''}`);
+      if ($('#addressRef').value.trim()) L.push(`🏢 ${$('#addressRef').value.trim()}`);
+      L.push(`🗺️ https://maps.google.com/?q=${CO.latlng.lat.toFixed(6)},${CO.latlng.lng.toFixed(6)}`);
+    } else {
+      L.push('🏠 Recoge en el punto');
+    }
+    L.push(`🙋 ${$('#custName').value.trim()} · ${$('#custPhone').value.trim()}`, '');
+
+    // 2. PRODUCTO
+    L.push('*2. PRODUCTO*');
     cart.forEach(i => {
       L.push(`• ${i.count} × ${i.title} — ${money(i.unit * i.count)}`);
       if (i.detail) L.push(`   Sabores: ${i.detail}`);
     });
+    if ($('#notes').value.trim()) L.push(`📝 Notas: ${$('#notes').value.trim()}`);
     L.push('');
+
+    // 3. TOTAL
     const p = productsTotal(), f = deliveryFee() || 0;
+    L.push('*3. TOTAL*');
     L.push(`Subtotal: ${money(p)}`);
     if (CO.delivery === 'domicilio') L.push(`Domicilio (${CO.zone.name} · ${CO.km.toFixed(1)} km): ${money(f)}`);
-    L.push(`*TOTAL: ${money(p + f)}*`, '');
-    if (CO.delivery === 'domicilio') {
-      L.push('*Entrega:* 🛵 Domicilio');
-      L.push(`📍 ${$('#address').value.trim()}${$('#barrio').value.trim() ? ', ' + $('#barrio').value.trim() : ''}`);
-      if ($('#addressRef').value.trim()) L.push(`🏢 ${$('#addressRef').value.trim()}`);
-      L.push(`🗺️ https://maps.google.com/?q=${CO.latlng.lat.toFixed(6)},${CO.latlng.lng.toFixed(6)}`);
-    } else L.push('*Entrega:* 🏠 Recoge en el punto');
-    L.push(`🗓️ *Para:* ${whenText()}`);
-    L.push(`💳 *Pago:* ${CO.payment}`, '');
-    L.push(`🙋 ${$('#custName').value.trim()} · ${$('#custPhone').value.trim()}`);
-    if ($('#notes').value.trim()) L.push(`📝 ${$('#notes').value.trim()}`);
+    L.push(`*TOTAL: ${money(p + f)}*`);
+    L.push(`💳 *Pago:* ${CO.payment}`);
     return L.join('\n');
   }
 
@@ -988,7 +1120,8 @@
         if (code) return { ok: true, code: String(code) };
       } else {
         const err = await r.json().catch(() => ({}));
-        if (err && err.message && /pedido|segundos|minutos|inválid/i.test(err.message)) {
+        if (err && err.message && /pedido|segundos|minutos|inválid|bloque|horario|deditos/i.test(err.message)) {
+          if (/bloque|horario/i.test(err.message)) fetchSlotUsage();
           return { ok: false, error: err.message };
         }
       }
@@ -1001,6 +1134,7 @@
   }
 
   let sendCooldownUntil = 0;
+  let lastWaUrl = '';
   $('#sendWhatsApp').onclick = async () => {
     if ($('#websiteTrap') && $('#websiteTrap').value.trim()) return; // trampa anti-bots
     if (Date.now() < sendCooldownUntil) return toast('Espera unos segundos antes de enviar otro pedido.');
@@ -1023,10 +1157,26 @@
     sendCooldownUntil = Date.now() + 10000;
     setTimeout(() => { if (coStep === CO_STEPS.length - 1) btn.disabled = false; }, 10000);
 
-    const url = `https://wa.me/${C.business.whatsappNumber}?text=${encodeURIComponent(buildMessage(res.code))}`;
-    window.open(url, '_blank');
+    lastWaUrl = `https://wa.me/${C.business.whatsappNumber}?text=${encodeURIComponent(buildMessage(res.code))}`;
+    window.open(lastWaUrl, '_blank');
     confetti();
-    toast(`¡Pedido #${res.code} registrado! 💬 Abriendo WhatsApp`);
+    $('#sentTitle').textContent = `¡Pedido #${res.code} registrado!`;
+    $('#sentModal').classList.remove('hidden');
+  };
+
+  $('#clearAfterSendBtn').onclick = () => {
+    cart = [];
+    saveCart();
+    coStep = 0;
+    $('#sentModal').classList.add('hidden');
+    showView('inicio');
+    toast('🧹 Carrito vaciado. ¡Gracias por tu pedido!');
+  };
+  $('#reopenWaBtn').onclick = () => {
+    if (lastWaUrl) window.open(lastWaUrl, '_blank');
+  };
+  $('#keepCartBtn').onclick = () => {
+    $('#sentModal').classList.add('hidden');
   };
 
   /* =========================================================
@@ -1070,7 +1220,7 @@
     window.scrollTo({ top: 0, behavior: 'instant' });
     updateMbar();
     updateFloat();
-    if (id === 'pedido') renderCheckoutStep();
+    if (id === 'pedido') { fetchStockSilent(); fetchSlotUsage(); renderCheckoutStep(); }
   }
 
   $$('#layerNav a, #layerBar a, [data-go], .brand, #floatBar').forEach(el => {
@@ -1125,6 +1275,12 @@
   function repeatLastOrder() {
     const last = JSON.parse(localStorage.getItem(LS_LAST) || 'null');
     if (!last || !last.length) return;
+    const hasPaused = last.some(i => Array.isArray(i.flavors) && i.flavors.some(fid => disabledFlavors.has(fid)));
+    if (hasPaused) {
+      toast('⚠️ Uno de los sabores de tu último pedido está agotado hoy. Arma una caja nueva.');
+      showView('armar');
+      return;
+    }
     cart = last.map(i => ({ ...i, key: i.key + '_' + Date.now().toString().slice(-3) }));
     saveCart();
     coStep = 0;
@@ -1148,6 +1304,7 @@
   restoreCustomer();
   renderRepeatHero();
   fetchMenuOverrides();
+  fetchStockSilent();
   const initialHash = location.hash.replace('#', '');
   showView(VIEWS.includes(initialHash) ? initialHash : 'inicio', false);
 })();

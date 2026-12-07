@@ -57,13 +57,26 @@
     .orders { display:grid; grid-template-columns:repeat(auto-fill,minmax(330px,1fr)); gap:1rem; }
     .ocard { background:#fff; border-radius:var(--radius); padding:1.15rem; box-shadow:0 8px 24px rgba(74,35,10,.08); display:flex; flex-direction:column; gap:.75rem; border:1px solid #f0e2d2; border-top:5px solid #ddd; transition:transform .15s; }
     .ocard.st-nuevo { border-color:#fca5a5; border-top:6px solid #ef4444; background:linear-gradient(180deg,#fff5f5 0%,#fff 45%); box-shadow:0 10px 28px rgba(239,68,68,.16); }
+    .ocard.st-aceptado { border-top-color:#8b5cf6; }
     .ocard.st-preparando { border-top-color:#f59e0b; }
-    .ocard.st-camino { border-top-color:#3b82f6; }
+    .ocard.st-por_despachar, .ocard.st-camino { border-top-color:#3b82f6; }
     .ocard.st-entregado { border-top-color:#22c55e; opacity:.85; }
     .ocard.st-cancelado { border-top-color:#9ca3af; opacity:.65; }
     .ocard.conflict { border-color:#f59e0b; box-shadow:0 10px 28px rgba(245,158,11,.22); }
+    .osec { font-size:.7rem; font-weight:800; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); margin-top:.15rem; }
     .new-banner { background:linear-gradient(90deg,#ef4444,#f97316); color:#fff; border-radius:14px; padding:.8rem 1rem; margin-bottom:1rem; display:flex; justify-content:space-between; align-items:center; gap:.8rem; font-weight:600; font-size:.9rem; box-shadow:0 8px 20px rgba(239,68,68,.25); }
     .new-banner button { background:#fff; color:#b91c1c; border:0; border-radius:999px; padding:.4rem .9rem; font-weight:700; font-size:.8rem; white-space:nowrap; }
+    .track-banner { background:linear-gradient(90deg,#0284c7,#16a34a); color:#fff; border-radius:14px; padding:.8rem 1rem; margin-bottom:1rem; display:flex; justify-content:space-between; align-items:center; gap:.75rem; flex-wrap:wrap; font-weight:600; font-size:.88rem; box-shadow:0 8px 20px rgba(2,132,199,.25); }
+    .track-banner-btns { display:flex; gap:.45rem; flex-wrap:wrap; }
+    .track-banner button { background:#fff; color:#0369a1; border:0; border-radius:999px; padding:.4rem .85rem; font-weight:700; font-size:.78rem; white-space:nowrap; }
+    .track-box { background:#f8fafc; border:1px solid #dbeafe; border-radius:12px; padding:.6rem .75rem; display:flex; flex-direction:column; gap:.45rem; }
+    .track-box.live { background:#ecfdf5; border:1.5px solid #22c55e; }
+    .tb-top { display:flex; justify-content:space-between; align-items:center; gap:.5rem; font-size:.8rem; color:#1e3a8a; flex-wrap:wrap; }
+    .track-box.live .tb-top { color:#166534; }
+    .tb-top a { color:#0284c7; font-weight:700; text-decoration:none; }
+    .tb-actions { display:flex; gap:.4rem; flex-wrap:wrap; }
+    .tb-actions button { flex:1; min-width:115px; border:1px solid #cbd5e1; background:#fff; color:#334155; border-radius:9px; padding:.42rem .55rem; font-size:.76rem; font-weight:600; }
+    .tb-actions button.tb-go { background:#16a34a; border-color:#16a34a; color:#fff; }
     .conflict-box { background:#fef3c7; border:2px solid #f59e0b; border-radius:12px; padding:.7rem .8rem; font-size:.82rem; color:#78350f; display:flex; flex-direction:column; gap:.5rem; }
     .conflict-box b { color:#92400e; }
     .conflict-actions { display:flex; gap:.45rem; flex-wrap:wrap; }
@@ -76,8 +89,9 @@
     .otime { font-size:.78rem; color:var(--muted); }
     .badge { font-size:.72rem; font-weight:700; text-transform:uppercase; padding:.25rem .6rem; border-radius:999px; }
     .b-nuevo { background:#fee2e2; color:#b91c1c; }
+    .b-aceptado { background:#ede9fe; color:#6d28d9; }
     .b-preparando { background:#fef3c7; color:#b45309; }
-    .b-camino { background:#dbeafe; color:#1d4ed8; }
+    .b-por_despachar, .b-camino { background:#dbeafe; color:#1d4ed8; }
     .b-entregado { background:#dcfce7; color:#15803d; }
     .b-cancelado { background:#f3f4f6; color:#4b5563; }
 
@@ -149,6 +163,9 @@
     .cal-cnt { background:var(--orange); color:#fff; border-radius:999px; font-size:.66rem; padding:.05rem .38rem; }
     .cal-pill { background:var(--cream); color:var(--brown-d); border-radius:6px; padding:.14rem .28rem; font-size:.68rem; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; border-left:3px solid var(--orange); }
     .cal-pill.st-nuevo { border-left-color:#ef4444; background:#fee2e2; }
+    .cal-pill.st-aceptado { border-left-color:#8b5cf6; background:#ede9fe; }
+    .cal-pill.st-preparando { border-left-color:#f59e0b; background:#fef3c7; }
+    .cal-pill.st-por_despachar, .cal-pill.st-camino { border-left-color:#3b82f6; background:#dbeafe; }
     .cal-pill.st-entregado { border-left-color:#22c55e; background:#dcfce7; }
     .menu-sec { background:#fff; border-radius:var(--radius); padding:1.1rem; box-shadow:0 6px 18px rgba(74,35,10,.07); margin-bottom:1.1rem; }
     .menu-sec h3 { font-size:1.15rem; color:var(--brown-d); margin-bottom:.8rem; }
@@ -158,11 +175,21 @@
     .price-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:.65rem; }
     .price-row { display:flex; justify-content:space-between; align-items:center; gap:.5rem; background:var(--cream); border-radius:10px; padding:.55rem .75rem; font-size:.84rem; font-weight:600; color:var(--brown-d); }
     .price-row input { width:92px; border:1.5px solid #eadbcb; border-radius:8px; padding:.32rem .45rem; font-weight:700; text-align:right; font-family:inherit; }
-    .rep-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:1rem; margin-top:1rem; }
-    .rep-card { background:#fff; border-radius:var(--radius); padding:1.1rem; box-shadow:0 6px 18px rgba(74,35,10,.07); }
-    .rep-card h3 { font-size:1.1rem; color:var(--brown-d); margin-bottom:.7rem; }
-    .rep-row { display:flex; justify-content:space-between; padding:.4rem 0; border-bottom:1px dashed #eadbcb; font-size:.88rem; }
+    .rep-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(280px,1fr)); gap:1rem; margin-top:1rem; }
+    .rep-card { background:#fff; border-radius:var(--radius); padding:1.1rem; box-shadow:0 6px 18px rgba(74,35,10,.07); min-width:0; }
+    .rep-card h3 { font-size:1.08rem; color:var(--brown-d); margin-bottom:.75rem; display:flex; justify-content:space-between; align-items:center; gap:.5rem; }
+    .rep-row { display:flex; justify-content:space-between; align-items:center; gap:.5rem; padding:.45rem 0; border-bottom:1px dashed #eadbcb; font-size:.86rem; }
     .rep-row:last-child { border:0; }
+    .kpi.pos b { color:#15803d; }
+    .kpi.neg b { color:#dc2626; }
+    .kpi small.sub { font-size:.72rem; margin-top:.15rem; color:var(--muted); }
+    .chart-wrap { position:relative; height:220px; width:100%; }
+    .exp-form { display:grid; grid-template-columns:1fr 1fr; gap:.6rem; margin-bottom:.9rem; }
+    .exp-form .span-2 { grid-column:1 / -1; }
+    .exp-form input, .exp-form select { width:100%; border:1.5px solid #eadbcb; border-radius:10px; padding:.5rem .7rem; font-family:inherit; font-size:.86rem; background:#fff; }
+    .exp-del { border:0; background:#fee2e2; color:#b91c1c; border-radius:8px; padding:.25rem .5rem; font-size:.75rem; font-weight:700; }
+    .exp-tag { background:var(--cream); color:var(--brown); font-size:.72rem; font-weight:700; padding:.15rem .5rem; border-radius:999px; margin-right:.35rem; }
+    @media (max-width:600px) { .exp-form { grid-template-columns:1fr; } .chart-wrap { height:195px; } }
     .omodal-bg { position:fixed; inset:0; z-index:2000; background:rgba(20,14,10,.6); backdrop-filter:blur(3px); display:grid; place-items:center; padding:1rem; overflow-y:auto; }
     .omodal { max-width:480px; width:100%; position:relative; }
     .omodal-x { position:absolute; top:-12px; right:-10px; width:34px; height:34px; border-radius:50%; border:0; background:var(--brown-d); color:#fff; font-weight:700; font-size:1rem; z-index:2; box-shadow:0 4px 12px rgba(0,0,0,.25); }
@@ -219,6 +246,7 @@
       </div>
       <div id="ordersPane">
         <div class="new-banner hidden" id="newBanner"></div>
+        <div class="track-banner hidden" id="trackBanner"></div>
         <div class="kpis" id="kpis"></div>
         <div class="filters" id="filters"></div>
         <div class="orders" id="ordersGrid"></div>
@@ -255,6 +283,7 @@
   <div class="toast" id="toast"></div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
   <script src="config.js"></script>
   <script src="admin.js"></script>
 </body>

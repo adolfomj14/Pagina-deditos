@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Rastreo de pedido · Deditos Cali</title>
+  <meta name="theme-color" content="#F37A1F" />
+  <link rel="icon" href="assets/logo.jpg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    :root { --orange:#F37A1F; --orange-d:#D9600A; --brown:#7A3E12; --brown-d:#4A230A; --cream:#FFF6EC; --text:#2B211B; --muted:#7B6A5E; --radius:18px; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:'Poppins',system-ui,sans-serif; background:var(--cream); color:var(--text); min-height:100vh; }
+    h1,h2,h3 { font-family:'Fredoka',system-ui,sans-serif; margin:0; }
+    .topbar { display:flex; align-items:center; justify-content:space-between; padding:.75rem 1rem; background:#fff; border-bottom:1px solid #eadbcb; }
+    .brand { display:flex; align-items:center; gap:.55rem; font-family:'Fredoka',sans-serif; font-size:1.15rem; color:var(--brown-d); text-decoration:none; }
+    .brand img { width:34px; height:34px; border-radius:50%; border:2px solid var(--orange); }
+    .brand b { color:var(--orange-d); }
+    .pill { font-size:.76rem; font-weight:700; padding:.3rem .7rem; border-radius:999px; background:#fef3c7; color:#92400e; }
+    .pill.live { background:#dcfce7; color:#166534; display:inline-flex; align-items:center; gap:.35rem; }
+    .pill.live i { width:8px; height:8px; border-radius:50%; background:#16a34a; animation:pulse 1.3s infinite; }
+    .pill.done { background:#dbeafe; color:#1d4ed8; }
+    .pill.off { background:#f3f4f6; color:#4b5563; }
+    @keyframes pulse { 0%,100% { transform:scale(1); opacity:1; } 50% { transform:scale(1.45); opacity:.45; } }
+
+    .wrap { max-width:680px; margin:0 auto; padding:1rem 1rem 2.5rem; display:flex; flex-direction:column; gap:.9rem; }
+    .card { background:#fff; border-radius:var(--radius); padding:1.1rem; box-shadow:0 8px 22px rgba(74,35,10,.08); border:1px solid #f0e2d2; }
+    .status-head { display:flex; justify-content:space-between; align-items:center; gap:.6rem; flex-wrap:wrap; }
+    .sub { color:var(--muted); font-size:.88rem; margin:.35rem 0 0; }
+    .kpis { display:grid; grid-template-columns:1fr 1fr; gap:.6rem; margin-top:.8rem; }
+    .kpi { background:var(--cream); border-radius:12px; padding:.65rem .8rem; }
+    .kpi small { display:block; font-size:.72rem; color:var(--muted); }
+    .kpi b { font-family:'Fredoka',sans-serif; font-size:1.15rem; color:var(--brown-d); }
+    .map-wrap { position:relative; border-radius:var(--radius); overflow:hidden; border:1px solid #eadbcb; box-shadow:0 8px 22px rgba(74,35,10,.08); }
+    #trackMap { height:clamp(300px, 52vh, 460px); width:100%; background:#efe5d8; }
+    .center-btn { position:absolute; bottom:12px; right:12px; z-index:450; border:1px solid #eadbcb; background:#fff; color:var(--brown-d); border-radius:999px; padding:.48rem .85rem; font-weight:700; font-size:.8rem; cursor:pointer; box-shadow:0 4px 12px rgba(0,0,0,.15); font-family:inherit; }
+    .btn-home { display:inline-flex; align-items:center; justify-content:center; gap:.4rem; margin-top:.8rem; background:var(--orange); color:#fff; text-decoration:none; font-weight:700; padding:.75rem 1.2rem; border-radius:999px; font-size:.9rem; }
+    .pin-ico { font-size:1.7rem; line-height:1; filter:drop-shadow(0 2px 4px rgba(0,0,0,.35)); }
+    .hidden { display:none !important; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <a href="index.html" class="brand">
+      <img src="assets/logo.jpg" alt="Deditos Cali" />
+      <span>Deditos <b>Cali</b></span>
+    </a>
+    <span class="pill" id="topPill">Cargando…</span>
+  </header>
+
+  <main class="wrap">
+    <section class="card" id="statusCard">
+      <div class="status-head">
+        <h2 id="titleTxt">Buscando pedido…</h2>
+      </div>
+      <p class="sub" id="subTxt">Conectando con tu domicilio en tiempo real.</p>
+      <div class="kpis hidden" id="liveKpis">
+        <div class="kpi"><small>Distancia aprox.</small><b id="distTxt">—</b></div>
+        <div class="kpi"><small>Última actualización</small><b id="updTxt">—</b></div>
+      </div>
+      <div id="doneAction" class="hidden" style="text-align:center">
+        <a class="btn-home" href="index.html">🥢 Volver a la tienda</a>
+      </div>
+    </section>
+
+    <section class="map-wrap" id="mapWrap">
+      <div id="trackMap"></div>
+      <button class="center-btn" id="centerBtn">🎯 Centrar mapa</button>
+    </section>
+  </main>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="config.js"></script>
+  <script>
+    (() => {
+      const C = window.DEDITOS_CONFIG;
+      const $ = s => document.querySelector(s);
+      const token = new URLSearchParams(location.search).get('t') || '';
+
+      if (!token || !C.supabase || !C.supabase.url || !C.supabase.anonKey) {
+        $('#topPill').textContent = 'No disponible';
+        $('#topPill').className = 'pill off';
+        $('#titleTxt').textContent = 'Enlace de rastreo no válido';
+        $('#subTxt').textContent = 'Verifica el enlace que te enviamos por WhatsApp.';
+        $('#mapWrap').classList.add('hidden');
+        return;
+      }
+
+      const sb = window.supabase.createClient(C.supabase.url, C.supabase.anonKey);
+      let map = null, drvMarker = null, destMarker = null, routeLine = null;
+      let fittedOnce = false;
+      let pollId = null;
+      let lastData = null;
+
+      function haversineKm(lat1, lng1, lat2, lng2) {
+        const R = 6371, dLat = (lat2 - lat1) * Math.PI / 180, dLng = (lng2 - lng1) * Math.PI / 180;
+        const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.sin(dLng / 2) ** 2;
+        return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+      }
+
+      function ensureMap(center) {
+        if (map) return;
+        map = L.map('trackMap', { zoomControl: true }).setView(center, 14);
+        const key = C.map && C.map.geoapifyApiKey;
+        const tileUrl = key
+          ? `https://maps.geoapify.com/v1/tile/osm-bright/{z}/{x}/{y}.png?apiKey=${key}`
+          : 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
+        L.tileLayer(tileUrl, { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(map);
+      }
+
+      function fitPoints(d) {
+        if (!map || !d) return;
+        const pts = [];
+        if (d.active && d.driver_lat && d.driver_lng) pts.push([d.driver_lat, d.driver_lng]);
+        if (d.dest_lat && d.dest_lng) pts.push([d.dest_lat, d.dest_lng]);
+        if (pts.length >= 2) map.fitBounds(pts, { padding: [45, 45], maxZoom: 16 });
+        else if (pts.length === 1) map.setView(pts[0], 15);
+      }
+
+      function render(d) {
+        lastData = d;
+        const pill = $('#topPill');
+        const code = d.order_code ? `#${d.order_code}` : '';
+        const ended = d.status === 'entregado' || d.status === 'cancelado';
+
+        if (d.status === 'entregado') {
+          pill.textContent = '✅ Entregado';
+          pill.className = 'pill done';
+          $('#titleTxt').textContent = `¡Pedido ${code} entregado!`;
+          $('#subTxt').textContent = 'El rastreo en tiempo real ha finalizado. ¡Gracias por elegir Deditos Cali! 🥢';
+          $('#liveKpis').classList.add('hidden');
+          $('#doneAction').classList.remove('hidden');
+          $('#mapWrap').classList.add('hidden');
+          if (pollId) { clearInterval(pollId); pollId = null; }
+          if (drvMarker && map) { map.removeLayer(drvMarker); drvMarker = null; }
+          if (routeLine && map) { map.removeLayer(routeLine); routeLine = null; }
+          return;
+        }
+
+        if (d.status === 'cancelado') {
+          pill.textContent = '✖ Cancelado';
+          pill.className = 'pill off';
+          $('#titleTxt').textContent = `Pedido ${code} cancelado`;
+          $('#subTxt').textContent = 'Este rastreo ya no se encuentra activo.';
+          $('#liveKpis').classList.add('hidden');
+          $('#doneAction').classList.remove('hidden');
+          $('#mapWrap').classList.add('hidden');
+          if (pollId) { clearInterval(pollId); pollId = null; }
+          return;
+        }
+
+        const fallback = [C.business.storeLocation.lat, C.business.storeLocation.lng];
+        ensureMap((d.dest_lat && d.dest_lng) ? [d.dest_lat, d.dest_lng] : fallback);
+
+        if (d.dest_lat && d.dest_lng && !destMarker) {
+          const ico = L.divIcon({ html: '<div class="pin-ico">📍</div>', className: '', iconSize: [30, 30], iconAnchor: [15, 26] });
+          destMarker = L.marker([d.dest_lat, d.dest_lng], { icon: ico }).addTo(map).bindPopup('Tu punto de entrega');
+        }
+
+        if (d.active && d.driver_lat && d.driver_lng) {
+          pill.innerHTML = '<i></i> En camino';
+          pill.className = 'pill live';
+          $('#titleTxt').textContent = `🛵 Tu pedido ${code} va en camino`;
+          $('#subTxt').textContent = 'Ubicación del domiciliario actualizada en tiempo real.';
+          $('#liveKpis').classList.remove('hidden');
+
+          const dPos = [d.driver_lat, d.driver_lng];
+          if (!drvMarker) {
+            const ico = L.divIcon({ html: '<div class="pin-ico">🛵</div>', className: '', iconSize: [32, 32], iconAnchor: [16, 16] });
+            drvMarker = L.marker(dPos, { icon: ico }).addTo(map).bindPopup('Domiciliario');
+          } else {
+            drvMarker.setLatLng(dPos);
+          }
+
+          if (d.dest_lat && d.dest_lng) {
+            const linePts = [dPos, [d.dest_lat, d.dest_lng]];
+            if (!routeLine) {
+              routeLine = L.polyline(linePts, { color: '#F37A1F', weight: 4, dashArray: '8 8', opacity: 0.85 }).addTo(map);
+            } else {
+              routeLine.setLatLngs(linePts);
+            }
+            const km = haversineKm(d.driver_lat, d.driver_lng, d.dest_lat, d.dest_lng);
+            $('#distTxt').textContent = km < 0.25 ? '¡Casi llega! (< 250 m)' : (km < 1 ? `${Math.round(km * 1000)} m` : `${km.toFixed(1)} km`);
+          } else {
+            $('#distTxt').textContent = 'En ruta';
+          }
+
+          const secAgo = d.updated_at ? Math.max(0, Math.round((Date.now() - new Date(d.updated_at).getTime()) / 1000)) : 0;
+          $('#updTxt').textContent = secAgo < 8 ? 'Ahora mismo' : (secAgo < 60 ? `Hace ${secAgo} s` : `Hace ${Math.round(secAgo / 60)} min`);
+
+          if (!fittedOnce) { fitPoints(d); fittedOnce = true; }
+        } else {
+          pill.textContent = '⏳ Esperando salida';
+          pill.className = 'pill';
+          $('#titleTxt').textContent = `Pedido ${code} en preparación / despacho`;
+          $('#subTxt').textContent = 'Apenas el domiciliario inicie el recorrido verás su movimiento en este mapa.';
+          $('#liveKpis').classList.add('hidden');
+          if (!fittedOnce && d.dest_lat && d.dest_lng) { fitPoints(d); fittedOnce = true; }
+        }
+      }
+
+      $('#centerBtn').onclick = () => fitPoints(lastData);
+
+      async function poll() {
+        const { data, error } = await sb.rpc('get_public_tracking', { p_track_token: token });
+        if (error || !data || !data.ok) {
+          if (!lastData) {
+            $('#topPill').textContent = 'Error';
+            $('#topPill').className = 'pill off';
+            $('#titleTxt').textContent = 'Enlace no encontrado';
+            $('#subTxt').textContent = (data && data.error) || 'No se pudo consultar este rastreo.';
+            $('#mapWrap').classList.add('hidden');
+          }
+          return;
+        }
+        render(data);
+      }
+
+      poll();
+      pollId = setInterval(poll, 4000);
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') poll();
+      });
+    })();
+  </script>
+</body>
+</html>
