@@ -3,7 +3,7 @@
   "short_name": "Deditos Admin",
   "description": "Panel de pedidos e inventario en tiempo real para Deditos Cali.",
   "start_url": "/admin.html",
-  "scope": "/",
+  "scope": "/admin.html",
   "display": "standalone",
   "orientation": "portrait-primary",
   "background_color": "#FFF6EC",

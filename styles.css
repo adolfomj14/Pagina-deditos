@@ -459,6 +459,13 @@ input:focus, textarea:focus { outline: none; border-color: var(--orange); }
 .bot-links { display: flex; flex-direction: column; gap: .38rem; margin-top: .45rem; }
 .bot-link-btn { display: inline-flex; align-items: center; justify-content: center; gap: .35rem; background: var(--cream); color: var(--brown-d); border: 1.5px solid #eadbcb; border-radius: 10px; padding: .48rem .75rem; font-size: .8rem; font-weight: 700; text-decoration: none; }
 .bot-link-btn.primary { background: var(--orange); border-color: var(--orange); color: #fff; }
+.active-order-bar { max-width: 1120px; margin: .6rem auto 0; padding: .65rem 1rem; background: linear-gradient(90deg, #fff7ed, #ecfdf5); border: 1.5px solid #fdba74; border-radius: 14px; display: flex; justify-content: space-between; align-items: center; gap: .6rem; flex-wrap: wrap; font-size: .84rem; color: var(--brown-d); box-shadow: 0 6px 18px rgba(74, 35, 10, .08); }
+.aob-btns { display: flex; gap: .4rem; flex-wrap: wrap; align-items: center; }
+.aob-btn { border: 1px solid #eadbcb; background: #fff; color: var(--brown-d); border-radius: 999px; padding: .38rem .75rem; font-size: .76rem; font-weight: 700; text-decoration: none; cursor: pointer; font-family: inherit; }
+.aob-btn.go { background: var(--orange); border-color: var(--orange); color: #fff; }
+.aob-btn.wa { background: #16a34a; border-color: #16a34a; color: #fff; }
+.aob-x { border: 0; background: transparent; color: var(--muted); font-weight: 700; cursor: pointer; padding: .2rem .4rem; }
+@media (max-width: 960px) { .active-order-bar { margin: .5rem .85rem 0; } }
 @media (max-width: 600px) {
   .bot-drawer { right: 0; bottom: 0; width: 100vw; height: 100dvh; border-radius: 0; }
 }

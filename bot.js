@@ -136,14 +136,19 @@
       });
     }
     if (hasTrack) {
-      opts.push({
-        label: `📍 Seguir pedido #${esc(lastTrack.code)}`,
-        onClick: () => {
-          userSay(`Seguir pedido #${lastTrack.code}`);
-          const url = A.trackPageUrl(lastTrack.trackToken);
-          botSay(`Aquí tienes el enlace de seguimiento y rastreo de tu pedido <b>#${esc(lastTrack.code)}</b>:<br><a class="bot-link-btn" href="${url}" target="_blank">📍 Abrir estado y mapa en vivo</a>`);
-        }
-      });
+      const trUrl = A.trackPageUrl(lastTrack.trackToken);
+      const receiptTxt = lastTrack.waMsg
+        ? `Hola, envío mi comprobante de pago del pedido #${lastTrack.code}:\n\n${lastTrack.waMsg}`
+        : `Hola, envío el comprobante de pago de mi pedido #${lastTrack.code} en Deditos Cali.`;
+      const waReceiptUrl = `https://wa.me/${C.business.whatsappNumber}?text=${encodeURIComponent(receiptTxt)}`;
+      const gcal = (lastTrack.whenType === 'programado' && lastTrack.scheduledDate)
+        ? A.googleCalendarUrl({ code: lastTrack.code, scheduledDate: lastTrack.scheduledDate, whenText: lastTrack.whenText, trackUrl: trUrl })
+        : null;
+      botSay(`Tienes un pedido reciente <b>#${esc(lastTrack.code)}</b>${lastTrack.whenText ? ` (${esc(lastTrack.whenText)})` : ''}:<div class="bot-links">
+        <a class="bot-link-btn primary" href="${trUrl}" target="_blank">📍 Ver estado y rastreo en vivo</a>
+        <a class="bot-link-btn" href="${waReceiptUrl}" target="_blank">💬 Enviar comprobante por WhatsApp</a>
+        ${gcal ? `<a class="bot-link-btn" href="${gcal}" target="_blank">📅 Guardar en Google Calendar</a>` : ''}
+      </div>`);
     }
     setOptions(opts, 'Escribe "nuevo", "carrito" o "rastreo"…', true);
   }

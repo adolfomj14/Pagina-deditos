@@ -5,6 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Domiciliario · Deditos Cali</title>
   <meta name="theme-color" content="#F37A1F" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Deditos Domi" />
+  <link rel="manifest" href="driver-manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="assets/logo.jpg" />
   <link rel="icon" href="assets/logo.jpg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -72,12 +76,31 @@
       const $ = s => document.querySelector(s);
       const money = n => '$' + Math.round(n || 0).toLocaleString('es-CO');
       const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
-      const token = new URLSearchParams(location.search).get('t') || '';
+      const LS_DRV = 'deditos_driver_last_token';
+      const urlToken = new URLSearchParams(location.search).get('t') || '';
+      const token = urlToken || localStorage.getItem(LS_DRV) || '';
+      if (urlToken) localStorage.setItem(LS_DRV, urlToken);
 
       if (!token || !C.supabase || !C.supabase.url || !C.supabase.anonKey) {
         $('#topPill').textContent = 'Sin enlace';
         $('#topPill').className = 'pill off';
-        $('#mainWrap').innerHTML = '<div class="err-box">❌ Enlace de domiciliario no válido. Pide al Admin que te reenvíe el link del pedido.</div>';
+        $('#mainWrap').innerHTML = `<div class="card" style="text-align:center;padding:1.4rem">
+          <h2 style="margin-bottom:.4rem">App Domiciliario 🛵</h2>
+          <p style="color:var(--muted);font-size:.88rem;margin:0 0 1rem">Abre el enlace que te envió Admin por WhatsApp o pega aquí el link/código del pedido:</p>
+          <form id="manualTokForm" style="display:flex;gap:.45rem">
+            <input id="manualTokIn" type="text" placeholder="Pega el enlace driver.html?t=..." style="flex:1;border:1.5px solid #eadbcb;border-radius:10px;padding:.55rem .7rem;font-family:inherit" required />
+            <button class="btn btn-go" type="submit" style="padding:.55rem .9rem;font-size:.85rem">Abrir</button>
+          </form>
+        </div>`;
+        if ($('#manualTokForm')) {
+          $('#manualTokForm').onsubmit = e => {
+            e.preventDefault();
+            const raw = $('#manualTokIn').value.trim();
+            const m = raw.match(/[?&]t=([a-z0-9]+)/i);
+            const tok = m ? m[1] : raw;
+            if (tok) { localStorage.setItem(LS_DRV, tok); location.href = 'driver.html?t=' + encodeURIComponent(tok); }
+          };
+        }
         return;
       }
 
@@ -207,8 +230,10 @@
             <div class="card" style="text-align:center;padding:1.8rem 1.2rem">
               <div style="font-size:2.6rem;margin-bottom:.4rem">${order.status === 'entregado' ? '🎉' : '✖'}</div>
               <h2 style="color:var(--brown-d);margin-bottom:.4rem">Pedido #${esc(order.order_code)} ${order.status === 'entregado' ? 'entregado' : 'cancelado'}</h2>
-              <p style="color:var(--muted);font-size:.9rem;margin:0">El rastreo en tiempo real se cerró automáticamente. Ya puedes cerrar esta pestaña.</p>
+              <p style="color:var(--muted);font-size:.9rem;margin:0 0 1rem">El rastreo en tiempo real se cerró automáticamente. Ya puedes cerrar esta pestaña.</p>
+              <button type="button" class="btn btn-ghost" id="resetDrvBtn">📦 Abrir otro enlace de pedido</button>
             </div>`;
+          if ($('#resetDrvBtn')) $('#resetDrvBtn').onclick = () => { localStorage.removeItem(LS_DRV); location.href = 'driver.html'; };
           return;
         }
 

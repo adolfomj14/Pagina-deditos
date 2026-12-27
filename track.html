@@ -159,31 +159,40 @@
         }
 
         const slot = d.when_type === 'programado' ? parseSlotWindow(d.scheduled_date, d.when_text) : null;
-        if (slot && d.status !== 'entregado' && d.status !== 'cancelado') {
-          const title = `Entrega Deditos Cali #${d.order_code || ''}`;
-          const details = `Tu pedido en Deditos Cali (${d.when_text}). Sigue el estado y rastreo en vivo aquí: ${location.href}`;
-          const gcal = `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(title)}&dates=${slot.startLocal}/${slot.endLocal}&ctz=America/Bogota&details=${encodeURIComponent(details)}`;
+        if (d.status !== 'entregado' && d.status !== 'cancelado') {
+          const waReceipt = `https://wa.me/${C.business.whatsappNumber}?text=${encodeURIComponent(`Hola, te escribo por mi pedido #${d.order_code || ''} en Deditos Cali (adjunto comprobante / consulta):`)}`;
+          const calBtns = [];
+          if (slot) {
+            const title = `Entrega Deditos Cali #${d.order_code || ''}`;
+            const details = `Tu pedido en Deditos Cali (${d.when_text}). Sigue el estado y rastreo en vivo aquí: ${location.href}`;
+            const gcal = `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(title)}&dates=${slot.startLocal}/${slot.endLocal}&ctz=America/Bogota&details=${encodeURIComponent(details)}`;
+            calBtns.push(`<a class="btn-cal" href="${gcal}" target="_blank" rel="noopener">📅 Agregar a Google Calendar</a>`);
+            calBtns.push(`<button type="button" class="btn-cal" id="icsBtn">📥 Guardar recordatorio (.ics)</button>`);
+          }
+          calBtns.push(`<a class="btn-cal" href="${waReceipt}" target="_blank" rel="noopener" style="background:#dcfce7;border-color:#86efac;color:#166534">💬 Enviar comprobante por WhatsApp</a>`);
           cEl.classList.remove('hidden');
-          cEl.innerHTML = `
-            <a class="btn-cal" href="${gcal}" target="_blank" rel="noopener">📅 Agregar a Google Calendar</a>
-            <button type="button" class="btn-cal" id="icsBtn">📥 Guardar recordatorio (.ics)</button>`;
-          $('#icsBtn').onclick = () => {
-            const ics = [
-              'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Deditos Cali//ES',
-              'BEGIN:VEVENT',
-              `UID:deditos-${d.order_code || 'order'}-${slot.ymd}@deditoscali`,
-              `DTSTART;TZID=America/Bogota:${slot.startLocal}`,
-              `DTEND;TZID=America/Bogota:${slot.endLocal}`,
-              `SUMMARY:${title}`,
-              `DESCRIPTION:${details.replace(/\n/g, ' ')}`,
-              `URL:${location.href}`,
-              'END:VEVENT', 'END:VCALENDAR'
-            ].join('\r\n');
-            const a = document.createElement('a');
-            a.href = URL.createObjectURL(new Blob([ics], { type: 'text/calendar;charset=utf-8' }));
-            a.download = `deditos-pedido-${d.order_code || 'agenda'}.ics`;
-            a.click();
-          };
+          cEl.innerHTML = calBtns.join('');
+          if ($('#icsBtn') && slot) {
+            const title = `Entrega Deditos Cali #${d.order_code || ''}`;
+            const details = `Tu pedido en Deditos Cali (${d.when_text}). Sigue el estado y rastreo en vivo aquí: ${location.href}`;
+            $('#icsBtn').onclick = () => {
+              const ics = [
+                'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Deditos Cali//ES',
+                'BEGIN:VEVENT',
+                `UID:deditos-${d.order_code || 'order'}-${slot.ymd}@deditoscali`,
+                `DTSTART;TZID=America/Bogota:${slot.startLocal}`,
+                `DTEND;TZID=America/Bogota:${slot.endLocal}`,
+                `SUMMARY:${title}`,
+                `DESCRIPTION:${details.replace(/\n/g, ' ')}`,
+                `URL:${location.href}`,
+                'END:VEVENT', 'END:VCALENDAR'
+              ].join('\r\n');
+              const a = document.createElement('a');
+              a.href = URL.createObjectURL(new Blob([ics], { type: 'text/calendar;charset=utf-8' }));
+              a.download = `deditos-pedido-${d.order_code || 'agenda'}.ics`;
+              a.click();
+            };
+          }
         } else {
           cEl.classList.add('hidden');
         }

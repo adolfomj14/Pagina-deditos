@@ -1,0 +1,25 @@
+{
+  "name": "Deditos Cali · Domiciliario",
+  "short_name": "Deditos Domi",
+  "description": "App independiente para domiciliarios de Deditos Cali con mapa y ubicación en vivo.",
+  "start_url": "/driver.html",
+  "scope": "/driver.html",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#FFF6EC",
+  "theme_color": "#F37A1F",
+  "icons": [
+    {
+      "src": "/assets/logo.jpg",
+      "sizes": "192x192",
+      "type": "image/jpeg",
+      "purpose": "any"
+    },
+    {
+      "src": "/assets/logo.jpg",
+      "sizes": "512x512",
+      "type": "image/jpeg",
+      "purpose": "any"
+    }
+  ]
+}

@@ -1167,15 +1167,22 @@
     const headers = { 'Content-Type': 'application/json', 'apikey': sb.anonKey, 'Authorization': `Bearer ${sb.anonKey}` };
     const saveTrackMeta = (code, trackToken) => {
       if (!trackToken) return;
+      const waMsg = buildMessageFromData({ ...payload, delivery: payload.address === 'Recoge en punto' ? 'recoger' : 'domicilio' }, code);
       localStorage.setItem(LS_TRACK, JSON.stringify({
         code: String(code),
         trackToken: String(trackToken),
         whenType: payload.when_type,
         whenText: payload.when_text,
         scheduledDate: payload.scheduled_date,
+        total: payload.total,
+        paymentMethod: payload.payment_method,
+        waMsg,
+        lastStatus: 'nuevo',
+        dismissed: false,
         createdAt: Date.now()
       }));
       renderRepeatHero();
+      renderActiveOrderBar();
     };
     try {
       const ctrl = new AbortController();
@@ -1437,9 +1444,79 @@
     if ($('#repeatHeroBtn')) $('#repeatHeroBtn').onclick = repeatLastOrder;
   }
 
+  let activeBarTimer = null;
+  function renderActiveOrderBar() {
+    const bar = $('#activeOrderBar');
+    if (!bar) return;
+    const t = JSON.parse(localStorage.getItem(LS_TRACK) || 'null');
+    if (!t || !t.trackToken || t.dismissed || (Date.now() - (t.createdAt || 0) > 36 * 3600e3)) {
+      bar.classList.add('hidden');
+      if (activeBarTimer) { clearInterval(activeBarTimer); activeBarTimer = null; }
+      return;
+    }
+    const statusMap = {
+      nuevo: '⏳ Recibido',
+      aceptado: '✅ Agendado',
+      preparando: '🔥 Preparando',
+      por_despachar: '📦 Listo para salir',
+      camino: '🛵 ¡En camino!',
+      entregado: '✅ Entregado',
+      cancelado: '✖ Cancelado'
+    };
+    const stLbl = statusMap[t.lastStatus || 'nuevo'] || '⏳ En proceso';
+    const trUrl = trackPageUrl(t.trackToken);
+    const receiptTxt = t.waMsg
+      ? `Hola, envío mi comprobante de pago del pedido #${t.code} (${money(t.total || 0)} por ${t.paymentMethod || ''}):\n\n${t.waMsg}`
+      : `Hola, envío el comprobante de pago de mi pedido #${t.code} en Deditos Cali.`;
+    const waUrl = `https://wa.me/${C.business.whatsappNumber}?text=${encodeURIComponent(receiptTxt)}`;
+    const gcal = (t.whenType === 'programado' && t.scheduledDate && t.lastStatus !== 'entregado' && t.lastStatus !== 'cancelado')
+      ? googleCalendarUrl({ code: t.code, scheduledDate: t.scheduledDate, whenText: t.whenText, trackUrl: trUrl })
+      : null;
+
+    bar.classList.remove('hidden');
+    bar.innerHTML = `
+      <div><b>Pedido #${t.code} · ${stLbl}</b>${t.whenText ? ` <small style="color:var(--muted)">· ${t.whenText}</small>` : ''}</div>
+      <div class="aob-btns">
+        <a class="aob-btn go" href="${trUrl}" target="_blank">📍 Ver rastreo</a>
+        ${t.lastStatus !== 'entregado' && t.lastStatus !== 'cancelado' ? `<a class="aob-btn wa" href="${waUrl}" target="_blank">💬 Enviar comprobante</a>` : ''}
+        ${gcal ? `<a class="aob-btn" href="${gcal}" target="_blank">📅 Agenda</a>` : ''}
+        <button type="button" class="aob-x" id="dismissActiveBar" title="Ocultar">✕</button>
+      </div>`;
+    $('#dismissActiveBar').onclick = () => {
+      const cur = JSON.parse(localStorage.getItem(LS_TRACK) || 'null');
+      if (cur) { cur.dismissed = true; localStorage.setItem(LS_TRACK, JSON.stringify(cur)); }
+      bar.classList.add('hidden');
+    };
+  }
+
+  async function refreshActiveOrderStatus() {
+    const sb = C.supabase;
+    const t = JSON.parse(localStorage.getItem(LS_TRACK) || 'null');
+    if (!sb || !sb.url || !sb.anonKey || !t || !t.trackToken || t.dismissed) return;
+    if (t.lastStatus === 'entregado' || t.lastStatus === 'cancelado') return;
+    try {
+      const r = await fetch(`${sb.url.replace(/\/$/, '')}/rest/v1/rpc/get_public_tracking`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'apikey': sb.anonKey, 'Authorization': `Bearer ${sb.anonKey}` },
+        body: JSON.stringify({ p_track_token: t.trackToken })
+      });
+      if (!r.ok) return;
+      const d = await r.json();
+      if (d && d.ok && d.status) {
+        t.lastStatus = d.status;
+        localStorage.setItem(LS_TRACK, JSON.stringify(t));
+        renderActiveOrderBar();
+      }
+    } catch (e) {}
+  }
+
   renderCart();
   restoreCustomer();
   renderRepeatHero();
+  renderActiveOrderBar();
+  refreshActiveOrderStatus();
+  if (!activeBarTimer) activeBarTimer = setInterval(() => { if (document.visibilityState === 'visible') refreshActiveOrderStatus(); }, 20000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refreshActiveOrderStatus(); });
   fetchMenuOverrides();
   fetchStockSilent();
   const initialHash = location.hash.replace('#', '');

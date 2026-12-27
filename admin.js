@@ -57,9 +57,37 @@
   const medLimit = r => lowLimit(r) * 2;
   const isLowStock = r => (r.stock_units || 0) <= lowLimit(r);
   let soundOn = true;
+  let autoWaOn = localStorage.getItem('deditos_admin_autowa') !== '0';
+  let pendingWaPrompt = null;
   let channel = null;
   let pollTimer = null;
   let serialPort = null;
+
+  function openTrackModal(trackToken) {
+    const url = trackPageUrl(trackToken);
+    if ($('#trackFrame')) $('#trackFrame').src = url;
+    if ($('#trackExtLink')) $('#trackExtLink').href = url;
+    if ($('#trackModal')) $('#trackModal').classList.remove('hidden');
+  }
+
+  function waNotifyUrl(o) {
+    const first = String(o.customer_name || '').trim().split(/\s+/)[0] || 'cliente';
+    const phone = '57' + normPhone(o.customer_phone);
+    const code = o.order_code || '';
+    const whenTxt = o.when_text ? ` (${o.when_text})` : '';
+    const tr = trackingMap[o.id];
+    const trLine = (tr && tr.track_token) ? `\n\n📍 Sigue tu pedido y rastreo en vivo aquí:\n${trackPageUrl(tr.track_token)}` : '';
+    const msgs = {
+      nuevo: `¡Hola ${first}! Recibimos tu pedido #${code} en Deditos Cali${whenTxt}. En breve te confirmamos 🙌${trLine}`,
+      aceptado: `¡Hola ${first}! Tu pedido #${code} de Deditos Cali fue confirmado ✅. Lo tendremos listo para ${o.when_text || 'la hora acordada'}.${trLine}`,
+      preparando: `¡Hola ${first}! Ya estamos preparando tu pedido #${code} en Deditos Cali 🔥🧀${trLine}`,
+      por_despachar: `¡Hola ${first}! Tu pedido #${code} de Deditos Cali ya está listo para despachar 📦 (Total: ${money(o.total)}).${trLine}`,
+      camino: `¡Hola ${first}! Tu pedido #${code} de Deditos Cali ya salió en camino hacia tu dirección 🛵💨 (Total: ${money(o.total)}).${trLine}`,
+      entregado: `¡Hola ${first}! Tu pedido #${code} fue entregado ✅. ¡Gracias por elegir Deditos Cali! Cuéntanos qué tal te parecieron 🥰`,
+      cancelado: `¡Hola ${first}! Te escribimos respecto a tu pedido #${code} de Deditos Cali.`
+    };
+    return `https://wa.me/${phone}?text=${encodeURIComponent(msgs[o.status] || msgs.nuevo)}`;
+  }
 
   // Mapa de sabores desde config.js (fuente única para evitar conflictos)
   const flavorMeta = {};
@@ -441,7 +469,9 @@
       return;
     }
     order.status = status;
-    if (status === 'por_despachar') ensureTrackingForOrder(id);
+    if (status === 'por_despachar' || (autoWaOn && status !== 'cancelado')) {
+      if (!trackingMap[id]) await ensureTrackingForOrder(id);
+    }
     if (status === 'entregado' || status === 'cancelado') {
       if (trackingMap[id]) trackingMap[id].active = false;
       knownActiveTracks.delete(id);
@@ -459,6 +489,16 @@
       toast('📦 Deditos descontados del inventario');
     } else {
       render();
+    }
+
+    if (autoWaOn && ['aceptado', 'preparando', 'por_despachar', 'camino', 'entregado'].includes(status)) {
+      const waUrl = waNotifyUrl(order);
+      const w = window.open(waUrl, '_blank');
+      if (!w) {
+        pendingWaPrompt = { name: order.customer_name, code: order.order_code, url: waUrl };
+        render();
+        toast('📲 Toca "Abrir WhatsApp" arriba para avisar al cliente');
+      }
     }
   }
 
@@ -639,9 +679,26 @@
             <button type="button" id="viewTrackBannerBtn" style="background:rgba(255,255,255,.22);color:#fff">📍 Ver mapa</button>
           </div>`;
         $('#sendTrackBannerBtn').onclick = () => sendTrackToCustomer(firstO, firstTr);
-        $('#viewTrackBannerBtn').onclick = () => window.open(trackPageUrl(firstTr.track_token), '_blank');
+        $('#viewTrackBannerBtn').onclick = () => openTrackModal(firstTr.track_token);
       } else {
         tBanner.classList.add('hidden');
+      }
+    }
+
+    const waBan = $('#waPendingBanner');
+    if (waBan) {
+      if (pendingWaPrompt) {
+        waBan.classList.remove('hidden');
+        waBan.innerHTML = `
+          <span>📲 Listo para enviar aviso por WhatsApp del pedido <b>#${esc(pendingWaPrompt.code)}</b> (${esc(pendingWaPrompt.name)})</span>
+          <div class="track-banner-btns">
+            <a href="${pendingWaPrompt.url}" target="_blank" id="openPendingWaBtn" style="background:#fff;color:#15803d;border-radius:999px;padding:.4rem .85rem;font-weight:700;font-size:.78rem;text-decoration:none">📲 Abrir WhatsApp</a>
+            <button type="button" id="dismissPendingWaBtn" style="background:rgba(255,255,255,.22);color:#fff">✕</button>
+          </div>`;
+        $('#openPendingWaBtn').onclick = () => { pendingWaPrompt = null; waBan.classList.add('hidden'); };
+        $('#dismissPendingWaBtn').onclick = () => { pendingWaPrompt = null; waBan.classList.add('hidden'); };
+      } else {
+        waBan.classList.add('hidden');
       }
     }
 
@@ -676,23 +733,6 @@
         itemsSig(x) === sig &&
         Math.abs(t - new Date(x.created_at).getTime()) <= 12 * 3600e3
       ) || null;
-    }
-
-    function waNotifyUrl(o) {
-      const first = String(o.customer_name || '').trim().split(/\s+/)[0] || 'cliente';
-      const phone = '57' + normPhone(o.customer_phone);
-      const code = o.order_code || '';
-      const whenTxt = o.when_text ? ` (${o.when_text})` : '';
-      const msgs = {
-        nuevo: `¡Hola ${first}! Recibimos tu pedido #${code} en Deditos Cali${whenTxt}. En breve te confirmamos 🙌`,
-        aceptado: `¡Hola ${first}! Tu pedido #${code} de Deditos Cali fue confirmado ✅. Lo tendremos listo para ${o.when_text || 'la hora acordada'}.`,
-        preparando: `¡Hola ${first}! Ya estamos preparando tu pedido #${code} en Deditos Cali 🔥🧀`,
-        por_despachar: `¡Hola ${first}! Tu pedido #${code} de Deditos Cali ya salió en camino hacia tu dirección 🛵💨 (Total: ${money(o.total)}).`,
-        camino: `¡Hola ${first}! Tu pedido #${code} de Deditos Cali ya salió en camino hacia tu dirección 🛵💨 (Total: ${money(o.total)}).`,
-        entregado: `¡Hola ${first}! Tu pedido #${code} fue entregado ✅. ¡Gracias por elegir Deditos Cali! Cuéntanos qué tal te parecieron 🥰`,
-        cancelado: `¡Hola ${first}! Te escribimos respecto a tu pedido #${code} de Deditos Cali.`
-      };
-      return `https://wa.me/${phone}?text=${encodeURIComponent(msgs[o.status] || msgs.nuevo)}`;
     }
 
     window._orderCardHtml = o => {
@@ -730,7 +770,7 @@
           const updLbl = updAgo < 60 ? `Hace ${updAgo} s` : `Hace ${Math.round(updAgo / 60)} min`;
           trackHtml = `
             <div class="track-box live">
-              <div class="tb-top"><span>🟢 <b>Domiciliario en ruta</b> · ${updLbl}</span><a href="${trackPageUrl(tr.track_token)}" target="_blank">📍 Ver mapa</a></div>
+              <div class="tb-top"><span>🟢 <b>Domiciliario en ruta</b> · ${updLbl}</span><button type="button" data-trk-view="${tr.track_token}" style="border:0;background:transparent;color:#0284c7;font-weight:700;padding:0;font-size:.8rem">📍 Ver mapa</button></div>
               <div class="tb-actions">
                 <button type="button" class="tb-go" data-trk-wa="${o.id}">📲 Enviar rastreo al cliente</button>
                 <button type="button" data-trk-copy="${o.id}">📋 Copiar rastreo</button>
@@ -817,6 +857,9 @@
       root.querySelectorAll('button[data-trk-copy]').forEach(b => b.onclick = () => {
         const tr = trackingMap[b.dataset.trkCopy];
         if (tr) copyUrlText(trackPageUrl(tr.track_token), '📋 Enlace de rastreo copiado');
+      });
+      root.querySelectorAll('button[data-trk-view]').forEach(b => b.onclick = () => {
+        openTrackModal(b.dataset.trkView);
       });
       root.querySelectorAll('.oactions button[data-print]').forEach(b => b.onclick = () => {
         const o = orders.find(x => x.id === b.dataset.print);
@@ -1466,6 +1509,20 @@
     $('#soundBtn').textContent = soundOn ? '🔊 Sonido: ON' : '🔇 Sonido: OFF';
     if (soundOn) { unlockAudio(); playChime(); toast('🔊 Sonido activado'); }
   };
+  if ($('#autoWaBtn')) {
+    $('#autoWaBtn').textContent = autoWaOn ? '📲 Auto-WhatsApp: ON' : '📲 Auto-WhatsApp: OFF';
+    $('#autoWaBtn').onclick = () => {
+      autoWaOn = !autoWaOn;
+      localStorage.setItem('deditos_admin_autowa', autoWaOn ? '1' : '0');
+      $('#autoWaBtn').textContent = autoWaOn ? '📲 Auto-WhatsApp: ON' : '📲 Auto-WhatsApp: OFF';
+      toast(autoWaOn ? '📲 Abrirá WhatsApp al cambiar estado' : '📲 Auto-WhatsApp desactivado');
+    };
+  }
+  if ($('#closeTrackModal')) {
+    const closeTrk = () => { $('#trackModal').classList.add('hidden'); if ($('#trackFrame')) $('#trackFrame').src = 'about:blank'; };
+    $('#closeTrackModal').onclick = closeTrk;
+    $('#trackModal').onclick = e => { if (e.target === $('#trackModal')) closeTrk(); };
+  }
 
   // ---------------- PWA: Service Worker + Instalar App + Notificaciones ----------------
   let swReg = null;

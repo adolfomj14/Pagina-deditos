@@ -56,6 +56,7 @@ Panel PWA instalable como app en celular o PC (`admin-manifest.webmanifest` + `s
    - **🔌 Impresora 58mm** (impresión directa ESC/POS por USB/Serial en Chrome/Edge, con respaldo automático a ventana de impresión 58 mm sin enlace de Google Maps y en orden `1. Entrega → 2. Producto → 3. Total`).
    - **🔔 Avisos** (notificaciones del sistema + Web Push en segundo plano).
    - **🔊 Sonido** (alerta sonora al entrar pedidos, más sincronización automática al volver a la app y respaldo cada 12 s).
+   - **📲 Auto-WhatsApp** (abre WhatsApp automáticamente con el estado actualizado y el enlace de rastreo al aceptar/preparar/despachar/entregar; el mapa en vivo se abre en modal dentro de Admin sin sacarte del panel, y `driver.html` funciona como PWA separada con `driver-manifest.webmanifest`).
 
 ---
 
@@ -72,7 +73,8 @@ deditos-cali-web/
 ├── admin.js                             # Lógica Admin (pedidos, calendario, inventario, menú, reporte, rastreo, ESC/POS)
 ├── driver.html                          # Vista móvil para el domiciliario (iniciar ruta, GPS en vivo, marcar entregado)
 ├── track.html                           # Mapa público en tiempo real para el cliente
-├── admin-manifest.webmanifest           # Manifiesto PWA del Admin
+├── admin-manifest.webmanifest           # Manifiesto PWA del Admin (aislado a /admin.html)
+├── driver-manifest.webmanifest          # Manifiesto PWA independiente del Domiciliario (/driver.html)
 ├── sw.js                                # Service Worker (notificaciones y Web Push)
 ├── supabase-setup.sql                   # Tablas, triggers, funciones RPC, RLS y Realtime
 ├── supabase/functions/notify-order/
