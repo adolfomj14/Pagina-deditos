@@ -11,6 +11,7 @@
   const LS_CART = 'deditos_cart_v1';
   const LS_CUST = 'deditos_customer_v1';
   const LS_LAST = 'deditos_last_order_v1';
+  const LS_TRACK = 'deditos_last_track_v1';
 
   /* ---------------- Estado ---------------- */
   const B = { step: 0, mode: 'fritos', size: 'tradicional', line: 'clasicos', combo: 1, flavors: [], premium: null, boxQty: null, count: 1, addons: {} };
@@ -696,8 +697,11 @@
   let stockMap = null;      // uso interno: solo para validar entrega inmediata sin mostrar cantidades
   let slotUsageMap = {};    // { "YYYY-MM-DD|bloque": { count, max } }
 
+  function itemsDeditos(list = cart) {
+    return list.reduce((s, it) => s + (it.type === 'box' && it.boxQty ? it.boxQty * (it.count || 1) : 0), 0);
+  }
   function cartDeditos() {
-    return cart.reduce((s, it) => s + (it.type === 'box' && it.boxQty ? it.boxQty * (it.count || 1) : 0), 0);
+    return itemsDeditos(cart);
   }
 
   async function fetchStockSilent() {
@@ -717,10 +721,10 @@
     } catch (e) {}
   }
 
-  function hasStockForAsap() {
+  function hasStockForAsap(items = cart) {
     if (!stockMap) return true;
     const needed = {};
-    cart.forEach(it => {
+    items.forEach(it => {
       if (it.type !== 'box' || !it.boxQty || !Array.isArray(it.flavors) || !it.flavors.length) return;
       const units = it.boxQty * (it.count || 1);
       const base = Math.floor(units / it.flavors.length);
@@ -760,8 +764,7 @@
     } catch (e) {}
   }
 
-  function requiredLeadHours() {
-    const qty = cartDeditos();
+  function requiredLeadHours(qty = cartDeditos()) {
     const rules = C.business.leadHoursByQty || [{ maxUnits: 40, hours: 2 }, { maxUnits: 100, hours: 4 }, { maxUnits: 999999, hours: 6 }];
     const hit = rules.find(r => qty <= r.maxUnits);
     return hit ? hit.hours : (C.business.minLeadHours || 2);
@@ -805,13 +808,12 @@
     return fromMs + leadHours * 3600e3;
   }
 
-  function slotsFor(date) {
+  function slotsFor(date, myDeditos = cartDeditos()) {
     const out = [];
     const { openHour, closeHour, blockedHours = [] } = C.business;
-    const leadH = requiredLeadHours();
+    const leadH = requiredLeadHours(myDeditos);
     const minTime = earliestWorkingTime(Date.now(), leadH);
     const dStr = isoDate(date);
-    const myDeditos = cartDeditos();
 
     for (let h = openHour; h < closeHour; h++) {
       if (blockedHours.includes(h)) continue; // ej: 12 PM - 1 PM bloqueado
@@ -822,6 +824,18 @@
       out.push({ label, ok: d.getTime() >= minTime && !fullByCap, full: fullByCap });
     }
     return out;
+  }
+
+  function availableDates(myDeditos = cartDeditos()) {
+    const days = [];
+    const now = new Date();
+    for (let i = 0; i <= C.business.maxDaysAhead; i++) {
+      const d = new Date(now); d.setDate(now.getDate() + i); d.setHours(0, 0, 0, 0);
+      if (C.business.closedWeekdays.includes(d.getDay())) continue;
+      if (!slotsFor(d, myDeditos).some(s => s.ok)) continue;
+      days.push(d);
+    }
+    return days;
   }
 
   function renderDates() {
@@ -1040,7 +1054,54 @@
     return !errs.length;
   }
 
-  function buildMessage(orderCode) {
+  const trackPageUrl = tok => new URL('track.html?t=' + encodeURIComponent(tok), location.href).href;
+
+  function parseSlotWindow(scheduledDate, wText) {
+    if (!scheduledDate || !wText) return null;
+    const m = String(wText).match(/(\d{1,2}):(\d{2})\s*(AM|PM)/i);
+    if (!m) return null;
+    let h = +m[1];
+    const min = +m[2];
+    const ap = m[3].toUpperCase();
+    if (ap === 'PM' && h < 12) h += 12;
+    if (ap === 'AM' && h === 12) h = 0;
+    const p2 = n => String(n).padStart(2, '0');
+    const ymd = String(scheduledDate).slice(0, 10).replace(/-/g, '');
+    return { ymd, startLocal: `${ymd}T${p2(h)}${p2(min)}00`, endLocal: `${ymd}T${p2(h + 1)}${p2(min)}00` };
+  }
+
+  function googleCalendarUrl({ code, scheduledDate, whenText: wText, trackUrl }) {
+    const slot = parseSlotWindow(scheduledDate, wText);
+    if (!slot) return null;
+    const title = `Entrega Deditos Cali #${code || ''}`;
+    const details = `Pedido #${code || ''} en Deditos Cali (${wText}).${trackUrl ? `\nSigue tu pedido y rastreo en vivo aquí:\n${trackUrl}` : ''}`;
+    return `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(title)}&dates=${slot.startLocal}/${slot.endLocal}&ctz=America/Bogota&details=${encodeURIComponent(details)}`;
+  }
+
+  function downloadOrderIcs({ code, scheduledDate, whenText: wText, trackUrl }) {
+    const slot = parseSlotWindow(scheduledDate, wText);
+    if (!slot) return false;
+    const title = `Entrega Deditos Cali #${code || ''}`;
+    const desc = `Pedido #${code || ''} (${wText})${trackUrl ? ' · Rastreo: ' + trackUrl : ''}`;
+    const ics = [
+      'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Deditos Cali//ES',
+      'BEGIN:VEVENT',
+      `UID:deditos-${code || 'order'}-${slot.ymd}@deditoscali`,
+      `DTSTART;TZID=America/Bogota:${slot.startLocal}`,
+      `DTEND;TZID=America/Bogota:${slot.endLocal}`,
+      `SUMMARY:${title}`,
+      `DESCRIPTION:${desc}`,
+      trackUrl ? `URL:${trackUrl}` : '',
+      'END:VEVENT', 'END:VCALENDAR'
+    ].filter(Boolean).join('\r\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([ics], { type: 'text/calendar;charset=utf-8' }));
+    a.download = `deditos-pedido-${code || 'agenda'}.ics`;
+    a.click();
+    return true;
+  }
+
+  function buildMessageFromData(data, orderCode) {
     const id = orderCode || ('DC-' + Date.now().toString().slice(-5));
     const L = [];
     L.push(`*🥢 NUEVO PEDIDO · ${C.business.name}*`);
@@ -1048,39 +1109,120 @@
 
     // 1. ENTREGA
     L.push('*1. ENTREGA*');
-    L.push(`🗓️ *Para:* ${whenText()}`);
-    if (CO.delivery === 'domicilio') {
-      L.push(`📍 ${$('#address').value.trim()}${$('#barrio').value.trim() ? ', ' + $('#barrio').value.trim() : ''}`);
-      if ($('#addressRef').value.trim()) L.push(`🏢 ${$('#addressRef').value.trim()}`);
-      L.push(`🗺️ https://maps.google.com/?q=${CO.latlng.lat.toFixed(6)},${CO.latlng.lng.toFixed(6)}`);
+    L.push(`🗓️ *Para:* ${data.when_text}`);
+    if (data.delivery !== 'recoger') {
+      L.push(`📍 ${data.address}${data.barrio ? ', ' + data.barrio : ''}`);
+      if (data.address_ref) L.push(`🏢 ${data.address_ref}`);
+      if (data.lat != null && data.lng != null) L.push(`🗺️ https://maps.google.com/?q=${Number(data.lat).toFixed(6)},${Number(data.lng).toFixed(6)}`);
     } else {
       L.push('🏠 Recoge en el punto');
     }
-    L.push(`🙋 ${$('#custName').value.trim()} · ${$('#custPhone').value.trim()}`, '');
+    L.push(`🙋 ${data.customer_name} · ${data.customer_phone}`, '');
 
     // 2. PRODUCTO
     L.push('*2. PRODUCTO*');
-    cart.forEach(i => {
+    (data.items || []).forEach(i => {
       L.push(`• ${i.count} × ${i.title} — ${money(i.unit * i.count)}`);
       if (i.detail) L.push(`   Sabores: ${i.detail}`);
     });
-    if ($('#notes').value.trim()) L.push(`📝 Notas: ${$('#notes').value.trim()}`);
+    if (data.notes) L.push(`📝 Notas: ${data.notes}`);
     L.push('');
 
     // 3. TOTAL
-    const p = productsTotal(), f = deliveryFee() || 0;
     L.push('*3. TOTAL*');
-    L.push(`Subtotal: ${money(p)}`);
-    if (CO.delivery === 'domicilio') L.push(`Domicilio (${CO.zone.name} · ${CO.km.toFixed(1)} km): ${money(f)}`);
-    L.push(`*TOTAL: ${money(p + f)}*`);
-    L.push(`💳 *Pago:* ${CO.payment}`);
+    L.push(`Subtotal: ${money(data.products_total)}`);
+    if (data.zone_name && data.distance_km != null) L.push(`Domicilio (${data.zone_name} · ${Number(data.distance_km).toFixed(1)} km): ${money(data.delivery_fee)}`);
+    L.push(`*TOTAL: ${money(data.total)}*`);
+    L.push(`💳 *Pago:* ${data.payment_method}`);
     return L.join('\n');
   }
 
-  async function saveOrderToSupabase(fallbackCode) {
+  function buildMessage(orderCode) {
+    const p = productsTotal(), f = deliveryFee() || 0;
+    return buildMessageFromData({
+      when_text: whenText(),
+      delivery: CO.delivery,
+      address: $('#address').value.trim(),
+      barrio: $('#barrio').value.trim(),
+      address_ref: $('#addressRef').value.trim(),
+      lat: CO.latlng ? CO.latlng.lat : null,
+      lng: CO.latlng ? CO.latlng.lng : null,
+      customer_name: $('#custName').value.trim(),
+      customer_phone: $('#custPhone').value.trim(),
+      items: cart,
+      notes: $('#notes').value.trim(),
+      products_total: p,
+      delivery_fee: f,
+      total: p + f,
+      zone_name: CO.zone ? CO.zone.name : null,
+      distance_km: CO.km,
+      payment_method: CO.payment
+    }, orderCode);
+  }
+
+  async function submitOrderPayload(payload, fallbackCode) {
     const sb = C.supabase;
-    if (!sb || !sb.url || !sb.anonKey) return { ok: true, code: fallbackCode };
+    if (!sb || !sb.url || !sb.anonKey) return { ok: true, code: fallbackCode, trackToken: null };
     const baseUrl = sb.url.replace(/\/$/, '');
+    const headers = { 'Content-Type': 'application/json', 'apikey': sb.anonKey, 'Authorization': `Bearer ${sb.anonKey}` };
+    const saveTrackMeta = (code, trackToken) => {
+      if (!trackToken) return;
+      localStorage.setItem(LS_TRACK, JSON.stringify({
+        code: String(code),
+        trackToken: String(trackToken),
+        whenType: payload.when_type,
+        whenText: payload.when_text,
+        scheduledDate: payload.scheduled_date,
+        createdAt: Date.now()
+      }));
+      renderRepeatHero();
+    };
+    try {
+      const ctrl = new AbortController();
+      const t = setTimeout(() => ctrl.abort(), 4500);
+      // 1) RPC completa (genera #001 + track_token para agenda y rastreo en vivo)
+      const rFull = await fetch(`${baseUrl}/rest/v1/rpc/place_order_full`, {
+        method: 'POST', headers, body: JSON.stringify({ p: payload }), signal: ctrl.signal, keepalive: true
+      });
+      clearTimeout(t);
+      if (rFull.ok) {
+        const resJson = await rFull.json();
+        if (resJson && resJson.order_code) {
+          saveTrackMeta(resJson.order_code, resJson.track_token);
+          return { ok: true, code: String(resJson.order_code), trackToken: resJson.track_token || null };
+        }
+      } else {
+        const err = await rFull.json().catch(() => ({}));
+        if (err && err.message && /pedido|segundos|minutos|inválid|bloque|horario|deditos/i.test(err.message)) {
+          if (/bloque|horario/i.test(err.message)) fetchSlotUsage();
+          return { ok: false, error: err.message };
+        }
+      }
+
+      // 2) Respaldo RPC place_order clásica
+      const r = await fetch(`${baseUrl}/rest/v1/rpc/place_order`, {
+        method: 'POST', headers, body: JSON.stringify({ p: payload }), keepalive: true
+      });
+      if (r.ok) {
+        const code = await r.json();
+        if (code) return { ok: true, code: String(code), trackToken: null };
+      } else {
+        const err = await r.json().catch(() => ({}));
+        if (err && err.message && /pedido|segundos|minutos|inválid|bloque|horario|deditos/i.test(err.message)) {
+          if (/bloque|horario/i.test(err.message)) fetchSlotUsage();
+          return { ok: false, error: err.message };
+        }
+      }
+
+      // 3) Respaldo directo si ninguna RPC existe aún
+      await fetch(`${baseUrl}/rest/v1/orders`, {
+        method: 'POST', headers: { ...headers, 'Prefer': 'return=minimal' }, body: JSON.stringify(payload), keepalive: true
+      });
+    } catch (e) { /* No bloquea el registro local / WhatsApp */ }
+    return { ok: true, code: fallbackCode, trackToken: null };
+  }
+
+  async function saveOrderToSupabase(fallbackCode) {
     const p = productsTotal(), f = deliveryFee() || 0;
     const payload = {
       order_code: fallbackCode,
@@ -1100,37 +1242,13 @@
       when_type: CO.when,
       when_text: whenText() || 'Entrega inmediata (espera confirmación por WhatsApp)',
       scheduled_date: CO.when === 'programado' && CO.date
-        ? `${CO.date.getFullYear()}-${String(CO.date.getMonth() + 1).padStart(2, '0')}-${String(CO.date.getDate()).padStart(2, '0')}`
-        : (() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; })(),
+        ? isoDate(CO.date)
+        : isoDate(new Date()),
       payment_method: CO.payment,
       notes: $('#notes').value.trim() || null,
       items: cart.map(i => ({ type: i.type, mode: i.mode || null, size: i.size || null, boxQty: i.boxQty || null, flavors: i.flavors || [], title: i.title, detail: i.detail || null, count: i.count, unit: i.unit, total: i.unit * i.count }))
     };
-    const headers = { 'Content-Type': 'application/json', 'apikey': sb.anonKey, 'Authorization': `Bearer ${sb.anonKey}` };
-    try {
-      const ctrl = new AbortController();
-      const t = setTimeout(() => ctrl.abort(), 3000);
-      // 1) RPC atómica que genera el número mensual secuencial (#001, #002...)
-      const r = await fetch(`${baseUrl}/rest/v1/rpc/place_order`, {
-        method: 'POST', headers, body: JSON.stringify({ p: payload }), signal: ctrl.signal, keepalive: true
-      });
-      clearTimeout(t);
-      if (r.ok) {
-        const code = await r.json();
-        if (code) return { ok: true, code: String(code) };
-      } else {
-        const err = await r.json().catch(() => ({}));
-        if (err && err.message && /pedido|segundos|minutos|inválid|bloque|horario|deditos/i.test(err.message)) {
-          if (/bloque|horario/i.test(err.message)) fetchSlotUsage();
-          return { ok: false, error: err.message };
-        }
-      }
-      // 2) Respaldo directo si la RPC aún no está creada
-      await fetch(`${baseUrl}/rest/v1/orders`, {
-        method: 'POST', headers: { ...headers, 'Prefer': 'return=minimal' }, body: JSON.stringify(payload), keepalive: true
-      });
-    } catch (e) { /* No bloquea el envío por WhatsApp */ }
-    return { ok: true, code: fallbackCode };
+    return submitOrderPayload(payload, fallbackCode);
   }
 
   let sendCooldownUntil = 0;
@@ -1161,6 +1279,20 @@
     window.open(lastWaUrl, '_blank');
     confetti();
     $('#sentTitle').textContent = `¡Pedido #${res.code} registrado!`;
+    const sentLinks = $('#sentLinks');
+    if (sentLinks) {
+      const links = [];
+      if (res.trackToken) {
+        const trUrl = trackPageUrl(res.trackToken);
+        links.push(`<a class="btn btn-primary btn-block" href="${trUrl}" target="_blank">📍 Ver estado y rastreo en vivo</a>`);
+        if (CO.when === 'programado' && CO.date) {
+          const gcal = googleCalendarUrl({ code: res.code, scheduledDate: isoDate(CO.date), whenText: whenText(), trackUrl: trUrl });
+          if (gcal) links.push(`<a class="btn btn-ghost btn-block" href="${gcal}" target="_blank">📅 Guardar en Google Calendar</a>`);
+        }
+      }
+      sentLinks.innerHTML = links.join('');
+      sentLinks.classList.toggle('hidden', !links.length);
+    }
     $('#sentModal').classList.remove('hidden');
   };
 
@@ -1290,14 +1422,19 @@
 
   function renderRepeatHero() {
     const last = JSON.parse(localStorage.getItem(LS_LAST) || 'null');
+    const lastTrack = JSON.parse(localStorage.getItem(LS_TRACK) || 'null');
+    const hasRecentTrack = lastTrack && lastTrack.trackToken && (Date.now() - (lastTrack.createdAt || 0) < 36 * 3600e3);
     const box = $('#repeatHeroBox');
     if (!box) return;
-    if (!last || !last.length) { box.classList.add('hidden'); return; }
-    const summary = last.map(i => `${i.count}× ${i.title}`).slice(0, 2).join(' + ');
+    if ((!last || !last.length) && !hasRecentTrack) { box.classList.add('hidden'); return; }
+    const summary = (last && last.length) ? last.map(i => `${i.count}× ${i.title}`).slice(0, 2).join(' + ') : `Pedido #${lastTrack.code}`;
     box.classList.remove('hidden');
-    box.innerHTML = `<div><small>Tu último pedido</small><b>${summary}</b></div>
-      <button type="button" class="btn btn-primary" id="repeatHeroBtn" style="padding:.5rem .95rem;font-size:.82rem">🔄 Repetir</button>`;
-    $('#repeatHeroBtn').onclick = repeatLastOrder;
+    box.innerHTML = `<div><small>${hasRecentTrack ? `Último pedido #${lastTrack.code}` : 'Tu último pedido'}</small><b>${summary}</b></div>
+      <div style="display:flex;gap:.4rem;flex-wrap:wrap">
+        ${hasRecentTrack ? `<a class="btn btn-ghost" href="${trackPageUrl(lastTrack.trackToken)}" target="_blank" style="padding:.5rem .85rem;font-size:.82rem">📍 Seguir</a>` : ''}
+        ${last && last.length ? '<button type="button" class="btn btn-primary" id="repeatHeroBtn" style="padding:.5rem .95rem;font-size:.82rem">🔄 Repetir</button>' : ''}
+      </div>`;
+    if ($('#repeatHeroBtn')) $('#repeatHeroBtn').onclick = repeatLastOrder;
   }
 
   renderCart();
@@ -1307,4 +1444,26 @@
   fetchStockSilent();
   const initialHash = location.hash.replace('#', '');
   showView(VIEWS.includes(initialHash) ? initialHash : 'inicio', false);
+
+  // API compartida con bot.js (misma lógica de precios, stock, horarios y agenda)
+  window.DEDITOS_APP = {
+    money, byId, geoKey, barrios: BARRIOS, storeLocation: store, zones,
+    LS_CUST, LS_LAST, LS_TRACK,
+    getCart: () => cart.map(x => ({ ...x })),
+    setCart: next => { cart = next; saveCart(); },
+    clearCart: () => { cart = []; saveCart(); },
+    productsTotal, itemsDeditos, haversine,
+    disabledFlavors: () => disabledFlavors,
+    fetchStockSilent, hasStockForAsap,
+    fetchSlotUsage, requiredLeadHours, slotsFor, availableDates, isSupportOpen,
+    fmtHour, isoDate, DAYS, MONTHS,
+    trackPageUrl, googleCalendarUrl, downloadOrderIcs,
+    buildMessageFromData, submitOrderPayload,
+    renderRepeatHero, showView, toast, confetti,
+    calcZone: ll => {
+      const km = haversine(store, ll);
+      const zone = zones.find(z => km <= z.maxKm) || null;
+      return { km, zone };
+    }
+  };
 })();

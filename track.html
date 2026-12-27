@@ -38,6 +38,14 @@
     #trackMap { height:clamp(300px, 52vh, 460px); width:100%; background:#efe5d8; }
     .center-btn { position:absolute; bottom:12px; right:12px; z-index:450; border:1px solid #eadbcb; background:#fff; color:var(--brown-d); border-radius:999px; padding:.48rem .85rem; font-weight:700; font-size:.8rem; cursor:pointer; box-shadow:0 4px 12px rgba(0,0,0,.15); font-family:inherit; }
     .btn-home { display:inline-flex; align-items:center; justify-content:center; gap:.4rem; margin-top:.8rem; background:var(--orange); color:#fff; text-decoration:none; font-weight:700; padding:.75rem 1.2rem; border-radius:999px; font-size:.9rem; }
+    .when-pill { margin-top:.55rem; background:#fff7ed; border:1px solid #fed7aa; color:var(--brown-d); border-radius:12px; padding:.55rem .75rem; font-size:.84rem; display:flex; align-items:center; justify-content:space-between; gap:.5rem; flex-wrap:wrap; }
+    .cal-actions { display:flex; gap:.5rem; flex-wrap:wrap; margin-top:.65rem; }
+    .btn-cal { display:inline-flex; align-items:center; justify-content:center; gap:.35rem; background:var(--cream); color:var(--brown-d); border:1.5px solid #eadbcb; border-radius:12px; padding:.52rem .85rem; font-size:.8rem; font-weight:600; text-decoration:none; cursor:pointer; font-family:inherit; }
+    .btn-cal:hover { border-color:var(--orange); background:#fff; }
+    .steps-track { display:grid; grid-template-columns:repeat(5,1fr); gap:.28rem; margin-top:.85rem; }
+    .st-step { text-align:center; font-size:.66rem; font-weight:600; color:var(--muted); background:#f5ece2; border-radius:10px; padding:.38rem .2rem; line-height:1.15; }
+    .st-step.done { background:#dcfce7; color:#166534; }
+    .st-step.now { background:var(--orange); color:#fff; }
     .pin-ico { font-size:1.7rem; line-height:1; filter:drop-shadow(0 2px 4px rgba(0,0,0,.35)); }
     .hidden { display:none !important; }
   </style>
@@ -57,6 +65,9 @@
         <h2 id="titleTxt">Buscando pedido…</h2>
       </div>
       <p class="sub" id="subTxt">Conectando con tu domicilio en tiempo real.</p>
+      <div class="when-pill hidden" id="whenPill"></div>
+      <div class="cal-actions hidden" id="calActions"></div>
+      <div class="steps-track hidden" id="stepsTrack"></div>
       <div class="kpis hidden" id="liveKpis">
         <div class="kpi"><small>Distancia aprox.</small><b id="distTxt">—</b></div>
         <div class="kpi"><small>Última actualización</small><b id="updTxt">—</b></div>
@@ -121,8 +132,83 @@
         else if (pts.length === 1) map.setView(pts[0], 15);
       }
 
+      function parseSlotWindow(scheduledDate, whenText) {
+        if (!scheduledDate || !whenText) return null;
+        const m = String(whenText).match(/(\d{1,2}):(\d{2})\s*(AM|PM)/i);
+        if (!m) return null;
+        let h = +m[1];
+        const min = +m[2];
+        const ap = m[3].toUpperCase();
+        if (ap === 'PM' && h < 12) h += 12;
+        if (ap === 'AM' && h === 12) h = 0;
+        const p2 = n => String(n).padStart(2, '0');
+        const ymd = String(scheduledDate).slice(0, 10).replace(/-/g, '');
+        const startLocal = `${ymd}T${p2(h)}${p2(min)}00`;
+        const endH = h + 1;
+        const endLocal = `${ymd}T${p2(endH)}${p2(min)}00`;
+        return { ymd, startLocal, endLocal };
+      }
+
+      function renderScheduleAndSteps(d) {
+        const wEl = $('#whenPill'), cEl = $('#calActions'), sEl = $('#stepsTrack');
+        if (d.when_text) {
+          wEl.classList.remove('hidden');
+          wEl.innerHTML = `<span>🗓️ <b>${d.when_type === 'programado' ? 'Agendado para:' : 'Modalidad:'}</b> ${d.when_text}</span>${d.zone_name ? `<small>${d.zone_name}</small>` : ''}`;
+        } else {
+          wEl.classList.add('hidden');
+        }
+
+        const slot = d.when_type === 'programado' ? parseSlotWindow(d.scheduled_date, d.when_text) : null;
+        if (slot && d.status !== 'entregado' && d.status !== 'cancelado') {
+          const title = `Entrega Deditos Cali #${d.order_code || ''}`;
+          const details = `Tu pedido en Deditos Cali (${d.when_text}). Sigue el estado y rastreo en vivo aquí: ${location.href}`;
+          const gcal = `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(title)}&dates=${slot.startLocal}/${slot.endLocal}&ctz=America/Bogota&details=${encodeURIComponent(details)}`;
+          cEl.classList.remove('hidden');
+          cEl.innerHTML = `
+            <a class="btn-cal" href="${gcal}" target="_blank" rel="noopener">📅 Agregar a Google Calendar</a>
+            <button type="button" class="btn-cal" id="icsBtn">📥 Guardar recordatorio (.ics)</button>`;
+          $('#icsBtn').onclick = () => {
+            const ics = [
+              'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Deditos Cali//ES',
+              'BEGIN:VEVENT',
+              `UID:deditos-${d.order_code || 'order'}-${slot.ymd}@deditoscali`,
+              `DTSTART;TZID=America/Bogota:${slot.startLocal}`,
+              `DTEND;TZID=America/Bogota:${slot.endLocal}`,
+              `SUMMARY:${title}`,
+              `DESCRIPTION:${details.replace(/\n/g, ' ')}`,
+              `URL:${location.href}`,
+              'END:VEVENT', 'END:VCALENDAR'
+            ].join('\r\n');
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(new Blob([ics], { type: 'text/calendar;charset=utf-8' }));
+            a.download = `deditos-pedido-${d.order_code || 'agenda'}.ics`;
+            a.click();
+          };
+        } else {
+          cEl.classList.add('hidden');
+        }
+
+        if (d.status !== 'cancelado') {
+          const flow = [
+            { keys: ['nuevo'], lbl: '1. Recibido' },
+            { keys: ['aceptado'], lbl: '2. Agendado' },
+            { keys: ['preparando'], lbl: '3. Preparando' },
+            { keys: ['por_despachar'], lbl: '4. Listo' },
+            { keys: ['camino', 'entregado'], lbl: d.status === 'entregado' ? '5. Entregado' : '5. En camino' }
+          ];
+          const curIdx = flow.findIndex(st => st.keys.includes(d.status));
+          sEl.classList.remove('hidden');
+          sEl.innerHTML = flow.map((st, idx) =>
+            `<div class="st-step ${d.status === 'entregado' || idx < curIdx ? 'done' : (idx === curIdx ? 'now' : '')}">${st.lbl}</div>`
+          ).join('');
+        } else {
+          sEl.classList.add('hidden');
+        }
+      }
+
       function render(d) {
         lastData = d;
+        renderScheduleAndSteps(d);
         const pill = $('#topPill');
         const code = d.order_code ? `#${d.order_code}` : '';
         const ended = d.status === 'entregado' || d.status === 'cancelado';
@@ -194,10 +280,17 @@
 
           if (!fittedOnce) { fitPoints(d); fittedOnce = true; }
         } else {
-          pill.textContent = '⏳ Esperando salida';
+          const waitMap = {
+            nuevo: ['⏳ Pedido recibido', 'Tu pedido quedó registrado. Pronto lo confirmamos en cocina.'],
+            aceptado: ['✅ Pedido agendado', 'Tu pedido está confirmado para el horario elegido.'],
+            preparando: ['🔥 En preparación', 'Estamos preparando tus deditos en este momento.'],
+            por_despachar: ['📦 Listo para salir', 'Tu pedido ya está empacado. Apenas salga el domiciliario verás su ubicación en vivo aquí.']
+          };
+          const [tTitle, tSub] = waitMap[d.status] || waitMap.nuevo;
+          pill.textContent = d.status === 'aceptado' ? '✅ Agendado' : (d.status === 'preparando' ? '🔥 Preparando' : '⏳ En proceso');
           pill.className = 'pill';
-          $('#titleTxt').textContent = `Pedido ${code} en preparación / despacho`;
-          $('#subTxt').textContent = 'Apenas el domiciliario inicie el recorrido verás su movimiento en este mapa.';
+          $('#titleTxt').textContent = `${tTitle} (${code})`;
+          $('#subTxt').textContent = tSub;
           $('#liveKpis').classList.add('hidden');
           if (!fittedOnce && d.dest_lat && d.dest_lng) { fitPoints(d); fittedOnce = true; }
         }

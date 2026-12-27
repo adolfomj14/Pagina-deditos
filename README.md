@@ -31,7 +31,9 @@ La tienda funciona por **ventanas independientes** (Inicio, Tamaños, Arma tu ca
        - **Anticipación en horas hábiles (7:00 AM – 5:00 PM, sin contar noche ni 12–1 PM):** hasta **40 deditos = 2 horas**, de **41 a 100 deditos = 4 horas**, más de **100 deditos = 6 horas** (ej. un pedido hecho a las 6:00 PM o 7:00 PM de ≤40 deditos arranca desde las 9:00 AM del día siguiente).
        - **Capacidad por bloque:** **máximo 2 pedidos por bloque**, siempre que ninguno supere **100 deditos** (un pedido de más de 100 deditos bloquea el bloque completo).
    - **Paso 4 · Datos y pago:** validación de nombre (2–60 caracteres), celular colombiano (10 dígitos empezando por `3`), métodos de pago dinámicos (**Nequi**, **Transferencia Bancolombia**, **Breb**) con datos copiables, nota con límite de **250 caracteres**, campo trampa anti-bots (*honeypot*) y *cooldown* de envío.
-   - Registra la orden en Supabase vía `place_order` (con número secuencial mensual `#001`, `#002`... y límite anti-spam de máximo 3 pedidos cada 15 min / sin duplicados en 60s) y abre WhatsApp en el orden **`1. ENTREGA` → `2. PRODUCTO` → `3. TOTAL`**, mostrando un modal de confirmación (**🧹 Vaciar carrito y terminar**, **📲 Reabrir WhatsApp** o **🛒 Mantener carrito**).
+   - Registra la orden en Supabase vía `place_order` (con número secuencial mensual `#001`, `#002`... y límite anti-spam de máximo 3 pedidos cada 15 min / sin duplicados en 60s) y abre WhatsApp en el orden **`1. ENTREGA` → `2. PRODUCTO` → `3. TOTAL`** y entrega el enlace de seguimiento y agenda (`track.html` + Google Calendar / `.ics`), mostrando un modal de confirmación (**🧹 Vaciar carrito y terminar**, **📲 Reabrir WhatsApp** o **🛒 Mantener carrito**).
+6. **Bot Asistente en Página (`💬 Pedir por chat` en `bot.js`):**
+   - Chat guiado que arma cajas, usa el carrito actual o repite el último pedido, ubica el punto en mini-mapa GPS, valida stock inmediato o agenda bloques de 1 hora, registra el pedido directo en Supabase y entrega al instante los enlaces de **seguimiento/rastreo en vivo (`track.html`)** y **agenda (Google Calendar / `.ics`)**, dejando WhatsApp opcional para enviar comprobante.
 
 ---
 
@@ -64,6 +66,7 @@ deditos-cali-web/
 ├── index.html                           # Tienda web por ventanas
 ├── styles.css                           # Estilos móvil-primero
 ├── app.js                               # Lógica de tienda, mapa, bloques horarios, WhatsApp y Supabase
+├── bot.js                               # Bot asistente conversacional en página (pedido, agenda y enlaces)
 ├── config.js                            # Configuración central (horarios, precios, zonas, barrios, claves)
 ├── admin.html                           # Panel Admin PWA
 ├── admin.js                             # Lógica Admin (pedidos, calendario, inventario, menú, reporte, rastreo, ESC/POS)

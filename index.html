@@ -311,7 +311,8 @@
     <div class="modal-card">
       <div class="modal-emoji">✅</div>
       <h3 id="sentTitle">¡Pedido registrado!</h3>
-      <p>¿Ya enviaste el mensaje en WhatsApp? Puedes vaciar tu carrito para evitar pedidos repetidos.</p>
+      <p>Tu pedido ya quedó registrado. Si aún no enviaste el mensaje por WhatsApp, puedes abrirlo aquí o vaciar tu carrito.</p>
+      <div id="sentLinks" class="hidden" style="display:flex;flex-direction:column;gap:.45rem;margin-bottom:.85rem"></div>
       <div class="modal-actions">
         <button type="button" class="btn btn-primary btn-block btn-lg" id="clearAfterSendBtn">🧹 Sí, vaciar carrito</button>
         <button type="button" class="btn btn-whatsapp btn-block" id="reopenWaBtn">💬 Volver a abrir WhatsApp</button>
@@ -323,8 +324,30 @@
   <div class="toast" id="toast"></div>
   <canvas id="confetti"></canvas>
 
+  <!-- Bot Asistente en Página -->
+  <button type="button" class="bot-fab" id="botFab" aria-label="Abrir asistente de pedido">💬 Pedir por chat</button>
+  <aside class="bot-drawer hidden" id="botDrawer" aria-label="Asistente Deditos Cali">
+    <div class="bot-head">
+      <div class="bot-head-info">
+        <img src="assets/logo.jpg" alt="Deditos Cali" />
+        <div><b>Asistente Deditos Cali</b><small>● Pedido, agenda y rastreo al instante</small></div>
+      </div>
+      <div class="bot-head-btns">
+        <button type="button" id="botReset" title="Reiniciar chat">↺</button>
+        <button type="button" id="botClose" title="Cerrar">✕</button>
+      </div>
+    </div>
+    <div class="bot-msgs" id="botMsgs"></div>
+    <div class="bot-quick" id="botQuick"></div>
+    <form class="bot-input-row" id="botInputForm">
+      <input type="text" id="botInput" autocomplete="off" placeholder="Escribe aquí…" />
+      <button type="submit">Enviar</button>
+    </form>
+  </aside>
+
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="config.js"></script>
   <script src="app.js"></script>
+  <script src="bot.js"></script>
 </body>
 </html>

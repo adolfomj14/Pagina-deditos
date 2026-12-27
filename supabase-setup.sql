@@ -393,7 +393,7 @@ security definer
 as $$
 declare
   v_tr public.order_tracking;
-  v_status text;
+  v_ord record;
   v_is_live boolean;
 begin
   select * into v_tr from public.order_tracking where track_token = trim(coalesce(p_track_token, ''));
@@ -401,13 +401,21 @@ begin
     return jsonb_build_object('ok', false, 'error', 'Enlace de rastreo no válido');
   end if;
 
-  select status into v_status from public.orders where id = v_tr.order_id;
-  v_is_live := v_tr.active and v_status not in ('entregado', 'cancelado');
+  select status, when_type, when_text, scheduled_date, zone_name
+  into v_ord
+  from public.orders
+  where id = v_tr.order_id;
+
+  v_is_live := v_tr.active and v_ord.status not in ('entregado', 'cancelado');
 
   return jsonb_build_object(
     'ok', true,
     'order_code', v_tr.order_code,
-    'status', v_status,
+    'status', v_ord.status,
+    'when_type', v_ord.when_type,
+    'when_text', v_ord.when_text,
+    'scheduled_date', v_ord.scheduled_date,
+    'zone_name', v_ord.zone_name,
     'active', v_is_live,
     'started_at', v_tr.started_at,
     'ended_at', v_tr.ended_at,
@@ -501,6 +509,7 @@ language plpgsql
 security definer
 as $$
 declare
+  v_order_id uuid;
   v_code text;
   v_phone text := regexp_replace(coalesce(p->>'customer_phone', ''), '\D', '', 'g');
   v_recent_count integer;
@@ -634,7 +643,19 @@ begin
     coalesce(p->'items', '[]'::jsonb),
     true
   )
-  returning order_code into v_code;
+  returning id, order_code into v_order_id, v_code;
+
+  insert into public.order_tracking (
+    order_id, order_code, driver_token, track_token, dest_lat, dest_lng
+  ) values (
+    v_order_id,
+    v_code,
+    replace(gen_random_uuid()::text, '-', ''),
+    replace(gen_random_uuid()::text, '-', ''),
+    (p->>'lat')::double precision,
+    (p->>'lng')::double precision
+  )
+  on conflict (order_id) do nothing;
 
   -- Descuenta de una vez del inventario al entrar el pedido
   declare
@@ -674,6 +695,29 @@ end;
 $$;
 
 grant execute on function public.place_order(jsonb) to anon, authenticated;
+
+-- Devuelve order_code + track_token para que la tienda/bot entregue enlace de agenda y rastreo al instante
+create or replace function public.place_order_full(p jsonb)
+returns jsonb
+language plpgsql
+security definer
+as $$
+declare
+  v_code text;
+  v_track_token text;
+begin
+  v_code := public.place_order(p);
+  select t.track_token into v_track_token
+  from public.orders o
+  join public.order_tracking t on t.order_id = o.id
+  where o.order_code = v_code
+  order by o.created_at desc
+  limit 1;
+  return jsonb_build_object('order_code', v_code, 'track_token', v_track_token);
+end;
+$$;
+
+grant execute on function public.place_order_full(jsonb) to anon, authenticated;
 
 -- Consulta segura de ocupación de bloques horarios (sin exponer datos de clientes)
 create or replace function public.get_slot_usage(p_from date, p_to date)
