@@ -19,15 +19,20 @@
   const CO = { delivery: 'domicilio', latlng: null, km: null, zone: null, when: null, date: null, time: null, payment: null, addrTouched: false, asapAccepted: false };
   let coStep = 0;
   let disabledFlavors = new Set();
+  let blockedDates = new Set();
+  let blockedSlots = new Set();
 
-  // Carga sabores pausados y precios actualizados desde Admin (Supabase)
+  // Carga sabores pausados, precios, pagos, tarifas de domicilio y bloqueos desde Admin (Supabase)
   async function fetchMenuOverrides() {
     const sb = C.supabase;
     if (!sb || !sb.url || !sb.anonKey) return;
     try {
-      const r = await fetch(`${sb.url.replace(/\/$/, '')}/rest/v1/menu_overrides?id=eq.default&select=disabled_flavors,price_overrides,payment_overrides`, {
-        headers: { 'apikey': sb.anonKey, 'Authorization': `Bearer ${sb.anonKey}` }
-      });
+      const base = sb.url.replace(/\/$/, '');
+      const headers = { 'apikey': sb.anonKey, 'Authorization': `Bearer ${sb.anonKey}` };
+      let r = await fetch(`${base}/rest/v1/menu_overrides?id=eq.default&select=disabled_flavors,price_overrides,payment_overrides,delivery_overrides,blocked_slots`, { headers });
+      if (!r.ok) {
+        r = await fetch(`${base}/rest/v1/menu_overrides?id=eq.default&select=disabled_flavors,price_overrides,payment_overrides`, { headers });
+      }
       if (!r.ok) return;
       const rows = await r.json();
       if (!rows || !rows[0]) return;
@@ -48,6 +53,22 @@
           if (box) box.price = num;
         }
       });
+      // Aplica tarifas de domicilio actualizadas desde Admin
+      const delOv = ov.delivery_overrides || {};
+      if (Object.keys(delOv).length) {
+        (C.deliveryZones || []).forEach(z => {
+          const v = +delOv[String(z.maxKm)];
+          if (v > 0) z.price = v;
+        });
+        if ($('#zonesLegend')) {
+          $('#zonesLegend').innerHTML = zones.map((z, i) => `<span class="zone-chip" data-i="${i}"><i style="background:${z.color}"></i>${z.name} · hasta ${z.maxKm} km · <b>${money(z.price)}</b></span>`).join('');
+        }
+        renderDelivery();
+      }
+      // Aplica días y franjas bloqueadas desde Admin
+      const blk = ov.blocked_slots || {};
+      blockedDates = new Set(Array.isArray(blk.dates) ? blk.dates : []);
+      blockedSlots = new Set(Array.isArray(blk.slots) ? blk.slots : []);
       // Aplica métodos de pago activos y cuentas actualizadas desde Admin
       const payOv = ov.payment_overrides || {};
       if (Object.keys(payOv).length) {
@@ -67,6 +88,8 @@
       renderSizes();
       renderCalc();
       renderBuilder();
+      if (typeof renderHeroDynamic === 'function') renderHeroDynamic();
+      if (CO.when === 'programado') renderDates();
     } catch (e) { /* usa precios locales de config.js */ }
   }
 
@@ -508,6 +531,12 @@
     ]
   };
   function renderTips(v) {
+    const photoEl = $('#tipsPhoto');
+    if (photoEl) {
+      const src = v === 'freir' ? 'assets/tips-freir.jpg' : 'assets/tips-airfryer.jpg';
+      const alt = v === 'freir' ? 'Deditos congelados fritos en aceite' : 'Deditos preparados en Air Fryer';
+      photoEl.innerHTML = `<img src="${src}" alt="${alt}" loading="lazy" />`;
+    }
     const warn = v === 'freir'
       ? '⚠️ Si no puedes despegar los deditos, golpea unos con otros. Para el mejor resultado recomendamos freírlos en aceite.'
       : '⚠️ El resultado ideal es en aceite, pero si prefieres Air Fryer sigue estos pasos con el huevo para que queden dorados.';
@@ -544,6 +573,25 @@
       });
     }
     $$('#cartList [data-go]').forEach(el => el.onclick = e => { e.preventDefault(); showView(el.dataset.go); });
+    const up = $('#cartUpsell');
+    if (up) {
+      const addons = C.addons || [];
+      if (cart.length && addons.length) {
+        up.classList.remove('hidden');
+        up.innerHTML = `<span class="cart-upsell-title">¿Le agregas salsa o arequipe en 1 toque?</span>
+          <div class="cart-upsell-row">${addons.map(a => `<button type="button" class="upsell-btn" data-up="${a.id}">${a.emoji} + ${a.name} (${money(a.price)})</button>`).join('')}</div>`;
+        $$('.upsell-btn', up).forEach(b => b.onclick = () => {
+          const a = byId(C.addons, b.dataset.up);
+          if (!a) return;
+          const ex = cart.find(x => x.type === 'addon' && x.id === a.id);
+          if (ex) ex.count++; else cart.push({ key: 'a' + a.id, type: 'addon', id: a.id, title: a.name, emoji: a.emoji, unit: a.price, count: 1 });
+          saveCart();
+          toast(`${a.emoji} ${a.name} agregado al carrito`);
+        });
+      } else {
+        up.classList.add('hidden');
+      }
+    }
     renderSummary();
     renderAsapNote();
     if (CO.when === 'programado') renderDates();
@@ -814,14 +862,16 @@
     const leadH = requiredLeadHours(myDeditos);
     const minTime = earliestWorkingTime(Date.now(), leadH);
     const dStr = isoDate(date);
+    const dayClosed = blockedDates.has(dStr);
 
     for (let h = openHour; h < closeHour; h++) {
       if (blockedHours.includes(h)) continue; // ej: 12 PM - 1 PM bloqueado
       const d = new Date(date); d.setHours(h, 0, 0, 0);
       const label = `${fmtHour(h)} - ${fmtHour(h + 1)}`;
+      const slotClosed = dayClosed || blockedSlots.has(`${dStr}|${label}`);
       const usage = slotUsageMap[`${dStr}|${label}`] || { count: 0, max: 0 };
       const fullByCap = usage.count >= 2 || usage.max > 100 || (usage.count >= 1 && myDeditos > 100);
-      out.push({ label, ok: d.getTime() >= minTime && !fullByCap, full: fullByCap });
+      out.push({ label, ok: !slotClosed && d.getTime() >= minTime && !fullByCap, full: fullByCap || slotClosed });
     }
     return out;
   }
@@ -1283,39 +1333,47 @@
     setTimeout(() => { if (coStep === CO_STEPS.length - 1) btn.disabled = false; }, 10000);
 
     lastWaUrl = `https://wa.me/${C.business.whatsappNumber}?text=${encodeURIComponent(buildMessage(res.code))}`;
-    window.open(lastWaUrl, '_blank');
     confetti();
-    $('#sentTitle').textContent = `¡Pedido #${res.code} registrado!`;
-    const sentLinks = $('#sentLinks');
-    if (sentLinks) {
-      const links = [];
-      if (res.trackToken) {
-        const trUrl = trackPageUrl(res.trackToken);
-        links.push(`<a class="btn btn-primary btn-block" href="${trUrl}" target="_blank">📍 Ver estado y rastreo en vivo</a>`);
-        if (CO.when === 'programado' && CO.date) {
-          const gcal = googleCalendarUrl({ code: res.code, scheduledDate: isoDate(CO.date), whenText: whenText(), trackUrl: trUrl });
-          if (gcal) links.push(`<a class="btn btn-ghost btn-block" href="${gcal}" target="_blank">📅 Guardar en Google Calendar</a>`);
-        }
+    $('#sentTitle').textContent = `¡Pedido #${res.code} agendado!`;
+    const sentPayBox = $('#sentPayBox');
+    if (sentPayBox) {
+      const det = CO.payment && C.business.paymentDetails && C.business.paymentDetails[CO.payment];
+      if (det && det.value) {
+        sentPayBox.classList.remove('hidden');
+        sentPayBox.innerHTML = `<div class="sent-pay-pill"><div><small>${det.label}</small><b>${det.value}</b></div><button type="button" class="copy-btn" id="sentCopyPay">Copiar</button></div>`;
+        $('#sentCopyPay').onclick = async () => {
+          try { await navigator.clipboard.writeText(det.value); toast(`Copiado: ${det.value}`); }
+          catch (e) { toast(`Dato: ${det.value}`); }
+        };
+      } else {
+        sentPayBox.classList.add('hidden');
       }
-      sentLinks.innerHTML = links.join('');
-      sentLinks.classList.toggle('hidden', !links.length);
     }
+    const trLink = $('#sentTrackLink');
+    if (trLink) {
+      if (res.trackToken) {
+        trLink.href = trackPageUrl(res.trackToken);
+        trLink.classList.remove('hidden');
+      } else {
+        trLink.classList.add('hidden');
+      }
+    }
+    // Limpia el carrito una vez registrado el pedido para evitar duplicados
+    cart = [];
+    saveCart();
+    coStep = 0;
     $('#sentModal').classList.remove('hidden');
   };
 
   $('#clearAfterSendBtn').onclick = () => {
-    cart = [];
-    saveCart();
-    coStep = 0;
     $('#sentModal').classList.add('hidden');
     showView('inicio');
-    toast('🧹 Carrito vaciado. ¡Gracias por tu pedido!');
   };
   $('#reopenWaBtn').onclick = () => {
     if (lastWaUrl) window.open(lastWaUrl, '_blank');
   };
-  $('#keepCartBtn').onclick = () => {
-    $('#sentModal').classList.add('hidden');
+  $('#sentModal').onclick = e => {
+    if (e.target === $('#sentModal')) { $('#sentModal').classList.add('hidden'); showView('inicio'); }
   };
 
   /* =========================================================
@@ -1510,8 +1568,93 @@
     } catch (e) {}
   }
 
+  function renderHeroDynamic() {
+    // 1. Precios "desde" calculados dinámicamente desde config + overrides
+    const minF = Math.min(...Object.values(C.boxes.fritos || {}).flat().map(b => b.price));
+    const minC = Math.min(...Object.values(C.boxes.congelados || {}).flat().map(b => b.price));
+    if ($('#heroMinFritos') && isFinite(minF)) $('#heroMinFritos').innerHTML = `🔥 Fritos desde <b>${money(minF)}</b>`;
+    if ($('#heroMinCong') && isFinite(minC)) $('#heroMinCong').innerHTML = `❄️ Congelados desde <b>${money(minC)}</b>`;
+
+    // 2. Estado de horario en vivo + próximo bloque sugerido
+    const stEl = $('#storeStatusBadge');
+    if (stEl) {
+      const o = C.business.supportOpenHour ?? 8, c = C.business.supportCloseHour ?? 17;
+      if (isSupportOpen()) {
+        stEl.className = 'status-pill open';
+        stEl.innerHTML = `<i></i> Atención activa (${fmtHour(o)} – ${fmtHour(c)})`;
+      } else {
+        const nextMs = earliestWorkingTime(Date.now(), requiredLeadHours(15));
+        const nd = new Date(nextMs);
+        const dayLbl = dateKey(nd) === dateKey(new Date()) ? 'hoy' : (dateKey(nd) === dateKey(new Date(Date.now() + 864e5)) ? 'mañana' : DAYS[nd.getDay()]);
+        let nextH = Math.max(C.business.openHour ?? 6, nd.getHours() + (nd.getMinutes() > 0 ? 1 : 0));
+        while ((C.business.blockedHours || []).includes(nextH)) nextH++;
+        stEl.className = 'status-pill closed';
+        stEl.textContent = `🌙 Fuera de horario · Programa desde ${dayLbl} ${fmtHour(nextH)}`;
+      }
+    }
+
+    // 3. Sello de confianza (reversible vía config.js -> business.showTrustStrip)
+    if ($('#trustStrip')) {
+      $('#trustStrip').classList.toggle('hidden', C.business.showTrustStrip === false);
+    }
+
+    // 4. Tarjetas de "Los más pedidos" (agregar en 1 toque)
+    const qpGrid = $('#quickPicksGrid');
+    if (!qpGrid) return;
+    const PICKS = [
+      { id: 'qp1', tag: 'Favorito', mode: 'fritos', size: 'tradicional', qty: 10, flavors: ['queso'], img: 'assets/frito-tradicional.jpg', name: 'Caja x10 Fritos · Queso', desc: 'Tradicional 8×2 cm, listos y crujientes.' },
+      { id: 'qp2', tag: 'Para casa', mode: 'congelados', size: 'tradicional', qty: 25, flavors: ['queso'], img: 'assets/congelado-tradicional.jpg', name: 'Caja x25 Congelados · Queso', desc: 'Tradicional para freír cuando quieras.' },
+      { id: 'qp3', tag: 'Combinada', mode: 'fritos', size: 'tradicional', qty: 20, flavors: ['queso', 'bocadillo'], img: 'assets/sabor-queso.jpg', name: 'Caja x20 Queso + Bocadillo', desc: 'Mitad queso, mitad queso bocadillo.' },
+      { id: 'qp4', tag: 'Para compartir', mode: 'fritos', size: 'mini', qty: 30, flavors: ['queso'], img: 'assets/frito-mini.jpg', name: 'Caja x30 Mini Fritos · Queso', desc: 'Mini 5×2 cm, ideales para picar.' }
+    ];
+    const activePicks = PICKS.map(p => {
+      if (p.flavors.some(fid => disabledFlavors.has(fid))) return null;
+      const bx = (C.boxes[p.mode] && C.boxes[p.mode][p.size] || []).find(b => b.qty === p.qty);
+      if (!bx) return null;
+      const comboExtra = p.flavors.length > 1 ? (C.combineFees[p.flavors.length] || 0) : 0;
+      return { ...p, unit: bx.price + comboExtra, comboExtra };
+    }).filter(Boolean);
+
+    $('#quickPicks').classList.toggle('hidden', !activePicks.length);
+    qpGrid.innerHTML = activePicks.map(p => `
+      <article class="qp-card">
+        <div class="qp-img">
+          <img src="${p.img}" alt="${p.name}" loading="lazy" />
+          <span class="qp-tag">${p.tag}</span>
+        </div>
+        <div class="qp-body">
+          <h3>${p.name}</h3>
+          <p>${p.desc}</p>
+          <div class="qp-foot">
+            <b>${money(p.unit)}</b>
+            <button type="button" class="qp-add" data-qp="${p.id}">+ Agregar</button>
+          </div>
+        </div>
+      </article>`).join('');
+
+    $$('.qp-add', qpGrid).forEach(b => b.onclick = () => {
+      const p = activePicks.find(x => x.id === b.dataset.qp);
+      if (!p) return;
+      const sz = byId(C.sizes, p.size), md = byId(C.modes, p.mode);
+      const fNames = p.flavors.map(fid => byId(C.classicFlavors, fid)?.name).filter(Boolean).join(', ');
+      cart.push({
+        key: 'qp_' + Date.now(), type: 'box', mode: p.mode, size: p.size,
+        boxQty: p.qty, flavors: [...p.flavors],
+        title: `Caja x${p.qty} ${sz.name} · ${md.name}`,
+        detail: `${fNames}${p.comboExtra ? ` (combinación ${p.flavors.length} sabores +${money(p.comboExtra)})` : ''}`,
+        unit: p.unit, count: 1
+      });
+      saveCart();
+      confetti();
+      $('#cartBtn').classList.remove('bump'); void $('#cartBtn').offsetWidth; $('#cartBtn').classList.add('bump');
+      $('#addedSummary').textContent = `${p.name} — ${money(p.unit)}`;
+      $('#addedModal').classList.remove('hidden');
+    });
+  }
+
   renderCart();
   restoreCustomer();
+  renderHeroDynamic();
   renderRepeatHero();
   renderActiveOrderBar();
   refreshActiveOrderStatus();

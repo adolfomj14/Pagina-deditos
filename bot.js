@@ -490,7 +490,7 @@
             state.when = 'asap';
             state.date = new Date();
             state.time = null;
-            goStep('custName');
+            goStep('asapConfirm');
           }
         });
       }
@@ -504,6 +504,15 @@
         }
       });
       setOptions(btns, 'Elige entrega inmediata o programar…', false);
+      return;
+    }
+
+    if (step === 'asapConfirm') {
+      botSay('⚠️ <b>Importante sobre entrega inmediata:</b><br>Sin nuestra confirmación por WhatsApp, la entrega inmediata <b>no es válida</b>. ¿Confirmas que esperarás verificación?');
+      setOptions([
+        { label: '✅ Sí, entiendo y continuar', primary: true, onClick: () => { userSay('Sí, entiendo'); goStep('custName'); } },
+        { label: '📅 Mejor programar fecha y hora', onClick: () => { userSay('Mejor programar'); state.when = 'programado'; goStep('whenDate'); } }
+      ], 'Confirma para continuar…', false);
       return;
     }
 
@@ -627,42 +636,20 @@
     if (step === 'done' && state.lastOrder) {
       const o = state.lastOrder;
       const trUrl = o.trackToken ? A.trackPageUrl(o.trackToken) : null;
-      const gcal = (o.whenType === 'programado' && o.scheduledDate)
-        ? A.googleCalendarUrl({ code: o.code, scheduledDate: o.scheduledDate, whenText: o.whenText, trackUrl: trUrl })
-        : null;
 
-      botSay(`🎉 <b>¡Pedido #${esc(o.code)} agendado automáticamente!</b><br>
-        Ya entró a nuestro panel de cocina.<br>
-        ${trUrl ? `<br><b>📍 Tu enlace de seguimiento y rastreo en vivo:</b><br>Aquí ves el avance y, apenas salga el domiciliario, se activa el mapa en tiempo real:<div class="bot-links">
-          <a class="bot-link-btn primary" href="${trUrl}" target="_blank">📍 Abrir seguimiento / rastreo</a>
-          ${gcal ? `<a class="bot-link-btn" href="${gcal}" target="_blank">📅 Guardar en Google Calendar</a>` : ''}
-        </div>` : ''}`);
+      botSay(`<b>¡Pedido #${esc(o.code)} agendado!</b><br>Ya lo recibimos en cocina.${trUrl ? `<div class="bot-links"><a class="bot-link-btn primary" href="${trUrl}" target="_blank">Ver seguimiento y agenda</a></div>` : ''}`);
 
-      const btns = [];
-      if (trUrl) {
-        btns.push({
-          label: '📋 Copiar enlace de rastreo',
-          onClick: async () => {
-            try { await navigator.clipboard.writeText(trUrl); A.toast('📋 Enlace de rastreo copiado'); }
-            catch (e) { prompt('Copia tu enlace:', trUrl); }
+      setOptions([
+        {
+          label: 'Enviar comprobante por WhatsApp',
+          primary: true,
+          onClick: () => {
+            const wa = `https://wa.me/${C.business.whatsappNumber}?text=${encodeURIComponent(o.waMsg)}`;
+            window.open(wa, '_blank');
           }
-        });
-      }
-      if (o.whenType === 'programado' && o.scheduledDate) {
-        btns.push({
-          label: '📥 Descargar recordatorio (.ics)',
-          onClick: () => A.downloadOrderIcs({ code: o.code, scheduledDate: o.scheduledDate, whenText: o.whenText, trackUrl: trUrl })
-        });
-      }
-      btns.push({
-        label: '💬 Enviar comprobante por WhatsApp',
-        onClick: () => {
-          const wa = `https://wa.me/${C.business.whatsappNumber}?text=${encodeURIComponent(o.waMsg)}`;
-          window.open(wa, '_blank');
-        }
-      });
-      btns.push({ label: '🔄 Hacer otro pedido', onClick: () => openWelcome() });
-      setOptions(btns, '¿Necesitas algo más?', true);
+        },
+        { label: 'Hacer otro pedido', onClick: () => openWelcome() }
+      ], '¿Necesitas algo más?', true);
     }
   }
 

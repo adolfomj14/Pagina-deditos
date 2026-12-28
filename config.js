@@ -16,6 +16,7 @@ window.DEDITOS_CONFIG = {
     storeLocation: { lat: 3.414305913204554, lng: -76.52466401779127 },
     storeAddressText: "Cali, Valle del Cauca",
     pickupEnabled: false,
+    showTrustStrip: true, // Cambia a false si deseas ocultar el sello de confianza del inicio
     // Atención al cliente: 8:00 AM a 5:00 PM
     supportOpenHour: 8,
     supportCloseHour: 17,

@@ -28,7 +28,8 @@ create table if not exists public.orders (
   notes text,
   items jsonb not null default '[]'::jsonb,
   inventory_deducted boolean not null default false,
-  duplicate_reviewed boolean not null default false
+  duplicate_reviewed boolean not null default false,
+  paid boolean not null default false
 );
 
 -- Añade las columnas si orders ya existía sin ellas
@@ -38,6 +39,8 @@ alter table public.orders
   add column if not exists duplicate_reviewed boolean not null default false;
 alter table public.orders
   add column if not exists scheduled_date date;
+alter table public.orders
+  add column if not exists paid boolean not null default false;
 
 alter table public.orders drop constraint if exists orders_status_check;
 alter table public.orders add constraint orders_status_check
@@ -96,16 +99,22 @@ create table if not exists public.push_subscriptions (
   created_at timestamptz not null default now()
 );
 
--- 4b. Configuración dinámica del menú (pausar sabores, ajustar precios y métodos de pago desde Admin)
+-- 4b. Configuración dinámica del menú (sabores, precios, pagos, domicilios y bloqueos de agenda)
 create table if not exists public.menu_overrides (
   id text primary key default 'default',
   disabled_flavors jsonb not null default '[]'::jsonb,
   price_overrides jsonb not null default '{}'::jsonb,
   payment_overrides jsonb not null default '{}'::jsonb,
+  delivery_overrides jsonb not null default '{}'::jsonb,
+  blocked_slots jsonb not null default '{"dates":[],"slots":[]}'::jsonb,
   updated_at timestamptz not null default now()
 );
 alter table public.menu_overrides
   add column if not exists payment_overrides jsonb not null default '{}'::jsonb;
+alter table public.menu_overrides
+  add column if not exists delivery_overrides jsonb not null default '{}'::jsonb;
+alter table public.menu_overrides
+  add column if not exists blocked_slots jsonb not null default '{"dates":[],"slots":[]}'::jsonb;
 insert into public.menu_overrides (id) values ('default') on conflict (id) do nothing;
 alter table public.menu_overrides enable row level security;
 
@@ -566,6 +575,8 @@ begin
       v_slot_h integer;
       v_slot_ts timestamp;
       v_min_ts timestamp;
+      v_blocked jsonb;
+      v_slot_part text;
     begin
       select coalesce(sum(coalesce((it->>'boxQty')::integer, 0) * coalesce((it->>'count')::integer, 1)), 0)
       into v_my_deditos
@@ -578,6 +589,16 @@ begin
       v_m := regexp_match(v_when, '(\d{1,2}):(\d{2})\s*(AM|PM)');
       if v_date is null or v_m is null then
         raise exception 'Fecha o bloque horario inválido.';
+      end if;
+
+      -- Valida cierres de fecha o franja configurados desde Admin
+      select blocked_slots into v_blocked from public.menu_overrides where id = 'default';
+      v_slot_part := coalesce(split_part(v_when, ' · ', 2), v_when);
+      if v_blocked is not null then
+        if exists (select 1 from jsonb_array_elements_text(coalesce(v_blocked->'dates', '[]'::jsonb)) d where d = v_date::text)
+           or exists (select 1 from jsonb_array_elements_text(coalesce(v_blocked->'slots', '[]'::jsonb)) s where s = (v_date::text || '|' || v_slot_part)) then
+          raise exception 'Esa fecha o bloque horario fue cerrado por el negocio. Escoge otro.';
+        end if;
       end if;
       v_slot_h := v_m[1]::integer;
       if upper(v_m[3]) = 'PM' and v_slot_h < 12 then v_slot_h := v_slot_h + 12; end if;
@@ -718,6 +739,100 @@ end;
 $$;
 
 grant execute on function public.place_order_full(jsonb) to anon, authenticated;
+
+-- Pedido manual creado por Admin autenticado (WhatsApp/Instagram): descuenta inventario y genera rastreo sin límite anti-spam
+create or replace function public.create_admin_order(p jsonb)
+returns jsonb
+language plpgsql
+security definer
+as $$
+declare
+  v_order_id uuid;
+  v_code text;
+  v_track_token text := replace(gen_random_uuid()::text, '-', '');
+  v_driver_token text := replace(gen_random_uuid()::text, '-', '');
+  it jsonb;
+  v_sz text;
+  v_units integer;
+  v_flen integer;
+  v_base integer;
+  v_rem integer;
+  v_idx integer;
+  v_fid text;
+  v_add integer;
+begin
+  if auth.uid() is null then
+    raise exception 'No autorizado';
+  end if;
+  if coalesce((p->>'total')::integer, 0) <= 0 or jsonb_array_length(coalesce(p->'items', '[]'::jsonb)) = 0 then
+    raise exception 'El pedido debe tener al menos un producto';
+  end if;
+
+  insert into public.orders (
+    order_code, status, customer_name, customer_phone,
+    address, barrio, address_ref, lat, lng, zone_name,
+    distance_km, delivery_fee, products_total, total,
+    when_type, when_text, scheduled_date, payment_method, notes, items,
+    inventory_deducted, paid
+  ) values (
+    '000',
+    coalesce(nullif(trim(p->>'status'), ''), 'aceptado'),
+    left(trim(coalesce(p->>'customer_name', 'Cliente')), 120),
+    left(trim(coalesce(p->>'customer_phone', '')), 30),
+    left(trim(coalesce(p->>'address', 'Sin dirección')), 200),
+    nullif(left(trim(coalesce(p->>'barrio', '')), 100), ''),
+    nullif(left(trim(coalesce(p->>'address_ref', '')), 200), ''),
+    (p->>'lat')::double precision,
+    (p->>'lng')::double precision,
+    nullif(left(trim(coalesce(p->>'zone_name', '')), 80), ''),
+    (p->>'distance_km')::numeric,
+    coalesce((p->>'delivery_fee')::integer, 0),
+    coalesce((p->>'products_total')::integer, (p->>'total')::integer),
+    (p->>'total')::integer,
+    coalesce(nullif(p->>'when_type', ''), 'asap'),
+    left(trim(coalesce(p->>'when_text', 'Entrega inmediata')), 120),
+    coalesce(nullif(trim(coalesce(p->>'scheduled_date', '')), '')::date, (now() at time zone 'America/Bogota')::date),
+    left(trim(coalesce(p->>'payment_method', 'Nequi')), 60),
+    nullif(left(trim(coalesce(p->>'notes', '')), 250), ''),
+    coalesce(p->'items', '[]'::jsonb),
+    true,
+    coalesce((p->>'paid')::boolean, false)
+  )
+  returning id, order_code into v_order_id, v_code;
+
+  insert into public.order_tracking (
+    order_id, order_code, driver_token, track_token, dest_lat, dest_lng
+  ) values (
+    v_order_id, v_code, v_driver_token, v_track_token,
+    (p->>'lat')::double precision, (p->>'lng')::double precision
+  ) on conflict (order_id) do nothing;
+
+  for it in select * from jsonb_array_elements(coalesce(p->'items', '[]'::jsonb)) loop
+    if coalesce(it->>'type', 'box') = 'box' and coalesce((it->>'boxQty')::integer, 0) > 0 then
+      v_sz := coalesce(it->>'size', 'tradicional');
+      v_units := (it->>'boxQty')::integer * coalesce((it->>'count')::integer, 1);
+      v_flen := jsonb_array_length(coalesce(it->'flavors', '[]'::jsonb));
+      if v_flen > 0 then
+        v_base := v_units / v_flen;
+        v_rem := v_units % v_flen;
+        v_idx := 0;
+        for v_fid in select jsonb_array_elements_text(it->'flavors') loop
+          v_add := v_base + (case when v_idx < v_rem then 1 else 0 end);
+          v_idx := v_idx + 1;
+          update public.inventory
+          set stock_units = stock_units - v_add, updated_at = now()
+          where id = v_sz || ':' || v_fid;
+        end loop;
+      end if;
+    end if;
+  end loop;
+
+  return jsonb_build_object('order_id', v_order_id, 'order_code', v_code, 'track_token', v_track_token);
+end;
+$$;
+
+revoke all on function public.create_admin_order(jsonb) from public;
+grant execute on function public.create_admin_order(jsonb) to authenticated;
 
 -- Consulta segura de ocupación de bloques horarios (sin exponer datos de clientes)
 create or replace function public.get_slot_usage(p_from date, p_to date)

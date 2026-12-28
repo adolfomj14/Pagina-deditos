@@ -4,7 +4,12 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Deditos Cali · Relleno de punta a punta</title>
-  <meta name="description" content="Pide deditos rellenos fritos o congelados en Cali. Arma tu caja, combina sabores, calcula tu domicilio y pide por WhatsApp." />
+  <meta name="description" content="Pide deditos rellenos fritos o congelados en Cali. Arma tu caja, combina sabores, programa tu entrega con rastreo GPS en vivo y paga fácil." />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="Deditos Cali · Relleno de punta a punta" />
+  <meta property="og:description" content="Deditos rellenos fritos o congelados en Cali. Arma tu caja a tu gusto, agenda tu bloque horario y sigue tu domicilio en tiempo real." />
+  <meta property="og:image" content="assets/hero-real.jpg" />
+  <meta name="twitter:card" content="summary_large_image" />
   <meta name="theme-color" content="#F37A1F" />
   <link rel="icon" href="assets/logo.jpg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -21,22 +26,22 @@
       <span>Deditos <b>Cali</b></span>
     </a>
     <nav class="nav" id="layerNav">
-      <a href="#tamanos" data-sec="tamanos">📏 Tamaños</a>
-      <a href="#armar" data-sec="armar">🥢 Arma tu caja</a>
-      <a href="#tips" data-sec="tips">🍳 Tips</a>
-      <a href="#pedido" data-sec="pedido">📍 Domicilio</a>
+      <a href="#tamanos" data-sec="tamanos"><svg class="ic" viewBox="0 0 24 24"><path d="M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.4 2.4 0 0 1 0-3.4l2.6-2.6a2.4 2.4 0 0 1 3.4 0Z"/><path d="m14.5 12.5 2-2"/><path d="m11.5 9.5 2-2"/><path d="m8.5 6.5 2-2"/><path d="m17.5 15.5 2-2"/></svg> Tamaños</a>
+      <a href="#armar" data-sec="armar"><svg class="ic" viewBox="0 0 24 24"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg> Arma tu caja</a>
+      <a href="#tips" data-sec="tips"><svg class="ic" viewBox="0 0 24 24"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.07-2.14-.22-4.05 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.15.43-2.29 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg> Tips</a>
+      <a href="#pedido" data-sec="pedido"><svg class="ic" viewBox="0 0 24 24"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg> Domicilio</a>
     </nav>
     <button class="cart-btn" id="cartBtn" aria-label="Ver pedido">
-      <span>🛒</span><span class="cart-count" id="cartCount">0</span>
+      <svg class="ic" style="width:20px;height:20px" viewBox="0 0 24 24"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg><span class="cart-count" id="cartCount">0</span>
     </button>
   </header>
 
   <!-- Barra rápida de ventanas en celular -->
   <div class="layer-bar" id="layerBar">
-    <a href="#tamanos" data-sec="tamanos">📏 Tamaños</a>
-    <a href="#armar" data-sec="armar">🥢 Arma tu caja</a>
-    <a href="#tips" data-sec="tips">🍳 Tips</a>
-    <a href="#pedido" data-sec="pedido">📍 Domicilio</a>
+    <a href="#tamanos" data-sec="tamanos"><svg class="ic" viewBox="0 0 24 24"><path d="M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.4 2.4 0 0 1 0-3.4l2.6-2.6a2.4 2.4 0 0 1 3.4 0Z"/></svg> Tamaños</a>
+    <a href="#armar" data-sec="armar"><svg class="ic" viewBox="0 0 24 24"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg> Arma tu caja</a>
+    <a href="#tips" data-sec="tips"><svg class="ic" viewBox="0 0 24 24"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.07-2.14-.22-4.05 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.15.43-2.29 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg> Tips</a>
+    <a href="#pedido" data-sec="pedido"><svg class="ic" viewBox="0 0 24 24"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg> Domicilio</a>
   </div>
 
   <!-- Barra persistente de pedido activo (no se pierde al cerrar/recargar) -->
@@ -44,31 +49,69 @@
 
   <!-- ============ VENTANA: INICIO ============ -->
   <section class="hero view active" id="inicio" data-view="inicio">
-    <div class="hero-grid">
-      <div class="hero-copy">
-        <span class="loc-tag">📍 Domicilios en Cali</span>
-        <h1>Relleno de <span class="hl">punta a punta.</span></h1>
-        <p class="hero-lead">Fritos o congelados, armados a tu gusto.</p>
-        <div class="hero-cta">
-          <a href="#armar" class="btn btn-primary btn-lg" data-go="armar">Armar mi caja 🥢</a>
-          <a href="#tamanos" class="btn btn-ghost btn-lg" data-go="tamanos">Ver tamaños</a>
+    <div class="hero-shell">
+      <div class="hero-grid">
+        <div class="hero-copy">
+          <div class="hero-badges">
+            <span class="loc-tag">📍 Domicilios en Cali</span>
+            <span class="status-pill" id="storeStatusBadge">Consultando horario…</span>
+          </div>
+          <h1>Relleno de <span class="hl">punta a punta.</span></h1>
+          <p class="hero-lead">Fritos o congelados, armados a tu gusto y entregados con rastreo en vivo.</p>
+          <div class="hero-cta">
+            <a href="#armar" class="btn btn-primary btn-lg" data-go="armar">Armar mi caja</a>
+            <a href="#tamanos" class="btn btn-ghost btn-lg" data-go="tamanos">Ver tamaños</a>
+          </div>
+          <div class="repeat-box hidden" id="repeatHeroBox"></div>
+          <div class="hero-facts">
+            <span id="heroMinFritos">🔥 Fritos desde <b>—</b></span>
+            <span id="heroMinCong">❄️ Congelados desde <b>—</b></span>
+            <span>🗓️ Programa tu bloque de 1h</span>
+          </div>
         </div>
-        <div class="repeat-box hidden" id="repeatHeroBox"></div>
-        <div class="hero-facts">
-          <span>🔥 Fritos desde <b>$28.000</b></span>
-          <span>❄️ Congelados desde <b>$24.000</b></span>
-          <span>🗓️ Programa tu hora</span>
-        </div>
-      </div>
-      <div class="hero-media">
-        <div class="hero-frame">
-          <img src="assets/hero-real.jpg" alt="Deditos rellenos artesanales con salsas" />
-          <div class="hero-sticker">
-            <b>100%</b>
-            <span>Artesanales</span>
+        <div class="hero-media">
+          <div class="hero-frame">
+            <img src="assets/hero-real.jpg" alt="Deditos rellenos artesanales con salsas" />
+            <div class="hero-sticker">
+              <b>100%</b>
+              <span>Artesanales</span>
+            </div>
           </div>
         </div>
       </div>
+
+      <!-- Los más pedidos (agregar en 1 toque) -->
+      <div class="quick-picks" id="quickPicks">
+        <div class="qp-head">
+          <div>
+            <span class="layer-pill">Pide en 1 toque</span>
+            <h2>Los más pedidos</h2>
+          </div>
+          <a href="#armar" class="qp-all" data-go="armar">Combinar más sabores →</a>
+        </div>
+        <div class="qp-grid" id="quickPicksGrid"></div>
+      </div>
+
+      <!-- TRUST_STRIP_START (reversible: desactiva con showTrustStrip: false en config.js o elimina este bloque) -->
+      <div class="trust-strip" id="trustStrip" aria-label="Garantía Deditos Cali">
+        <div class="trust-item">
+          <span class="trust-ic"><svg class="ic" viewBox="0 0 24 24"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg></span>
+          <div><b>Hechos frescos</b><small>Relleno de punta a punta</small></div>
+        </div>
+        <div class="trust-item">
+          <span class="trust-ic"><svg class="ic" viewBox="0 0 24 24"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg></span>
+          <div><b>Rastreo GPS en vivo</b><small>Sigue tu domicilio en mapa</small></div>
+        </div>
+        <div class="trust-item">
+          <span class="trust-ic"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg></span>
+          <div><b>Agenda garantizada</b><small>Bloques de 1 hora en Cali</small></div>
+        </div>
+        <div class="trust-item">
+          <span class="trust-ic"><svg class="ic" viewBox="0 0 24 24"><rect x="1" y="4" width="22" height="16" rx="2"/><line x1="1" y1="10" x2="23" y2="10"/></svg></span>
+          <div><b>Pago fácil y directo</b><small>Nequi · Bancolombia · Bre-B</small></div>
+        </div>
+      </div>
+      <!-- TRUST_STRIP_END -->
     </div>
   </section>
 
@@ -155,6 +198,7 @@
       <button data-v="freir" class="active">🍳 En aceite (recomendado)</button>
       <button data-v="airfryer">💨 En Air Fryer</button>
     </div>
+    <div class="tips-photo" id="tipsPhoto"></div>
     <div class="tips-grid" id="tipsContent"></div>
     <div class="view-next">
       <a href="#armar" class="btn btn-primary btn-lg" data-go="armar">Armar mi caja 🥢</a>
@@ -178,6 +222,7 @@
         <div class="card co-step active" data-co="0">
           <h3 class="card-title">1. Tu carrito</h3>
           <div id="cartList" class="cart-list"></div>
+          <div id="cartUpsell" class="cart-upsell hidden"></div>
         </div>
 
         <!-- Paso 2: Entrega -->
@@ -267,11 +312,10 @@
           <div class="sum-row total"><span>Total</span><b id="sumTotal">$0</b></div>
           <div class="sum-meta" id="sumMeta"></div>
           <div class="form-errors" id="formErrors"></div>
-          <button class="btn btn-whatsapp btn-block btn-lg" id="sendWhatsApp">
-            <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M17.5 14.4c-.3-.1-1.7-.8-2-.9-.3-.1-.5-.1-.7.1-.2.3-.8.9-.9 1.1-.2.2-.3.2-.6.1-.3-.1-1.2-.5-2.3-1.4-.9-.8-1.4-1.7-1.6-2-.2-.3 0-.5.1-.6l.4-.5c.2-.2.2-.3.3-.5.1-.2 0-.4 0-.5l-.9-2.2c-.2-.6-.5-.5-.7-.5h-.6c-.2 0-.5.1-.8.4-.3.3-1 1-1 2.4s1 2.8 1.2 3c.1.2 2 3.1 4.9 4.3.7.3 1.2.5 1.6.6.7.2 1.3.2 1.8.1.6-.1 1.7-.7 1.9-1.4.2-.7.2-1.2.2-1.4-.1-.1-.3-.2-.6-.3zM12 21.8c-1.8 0-3.5-.5-5-1.4l-.4-.2-3.7 1 1-3.6-.2-.4C2.7 15.6 2.2 13.8 2.2 12 2.2 6.6 6.6 2.2 12 2.2c2.6 0 5.1 1 6.9 2.9 1.8 1.8 2.9 4.3 2.9 6.9 0 5.4-4.4 9.8-9.8 9.8zM20.5 3.5C18.2 1.2 15.2 0 12 0 5.4 0 0 5.4 0 12c0 2.1.6 4.2 1.6 6L0 24l6.2-1.6c1.8 1 3.8 1.5 5.8 1.5 6.6 0 12-5.4 12-12 0-3.2-1.3-6.2-3.5-8.4z"/></svg>
-            Enviar pedido por WhatsApp
+          <button class="btn btn-primary btn-block btn-lg" id="sendWhatsApp">
+            ✅ Confirmar y agendar pedido
           </button>
-          <p class="fine">Al enviar se abrirá WhatsApp con tu pedido listo. Te confirmamos disponibilidad y pago por ese medio.</p>
+          <p class="fine">Al confirmar queda agendado en cocina, recibes tu enlace de rastreo en vivo y podrás enviar el comprobante por WhatsApp.</p>
         </div>
       </aside>
     </div>
@@ -309,18 +353,18 @@
     </div>
   </div>
 
-  <!-- Modal al enviar pedido por WhatsApp -->
+  <!-- Modal limpio de confirmación de pedido -->
   <div class="modal-backdrop hidden" id="sentModal" role="dialog" aria-modal="true">
-    <div class="modal-card">
-      <div class="modal-emoji">✅</div>
-      <h3 id="sentTitle">¡Pedido registrado!</h3>
-      <p>Tu pedido ya quedó registrado. Si aún no enviaste el mensaje por WhatsApp, puedes abrirlo aquí o vaciar tu carrito.</p>
-      <div id="sentLinks" class="hidden" style="display:flex;flex-direction:column;gap:.45rem;margin-bottom:.85rem"></div>
+    <div class="modal-card sent-card">
+      <div class="sent-check"><svg class="ic" style="width:28px;height:28px" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg></div>
+      <h3 id="sentTitle">¡Pedido agendado!</h3>
+      <p id="sentSub">Ya lo recibimos en cocina. Envía tu comprobante o sigue el estado en vivo.</p>
+      <div id="sentPayBox" class="hidden"></div>
       <div class="modal-actions">
-        <button type="button" class="btn btn-primary btn-block btn-lg" id="clearAfterSendBtn">🧹 Sí, vaciar carrito</button>
-        <button type="button" class="btn btn-whatsapp btn-block" id="reopenWaBtn">💬 Volver a abrir WhatsApp</button>
-        <button type="button" class="btn btn-ghost btn-block" id="keepCartBtn">Mantener en el carrito</button>
+        <button type="button" class="btn btn-whatsapp btn-block btn-lg" id="reopenWaBtn">Enviar comprobante por WhatsApp</button>
+        <a class="btn btn-ghost btn-block hidden" id="sentTrackLink" href="#" target="_blank" rel="noopener">Ver seguimiento y agenda</a>
       </div>
+      <button type="button" class="sent-done-link" id="clearAfterSendBtn">Listo, volver al inicio</button>
     </div>
   </div>
 

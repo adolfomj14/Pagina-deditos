@@ -6,24 +6,44 @@
   const C = window.DEDITOS_CONFIG;
   const $ = s => document.querySelector(s);
   const money = n => '$' + Math.round(n || 0).toLocaleString('es-CO');
+  const IC = {
+    orders: '<svg class="ic" viewBox="0 0 24 24"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><line x1="9" y1="12" x2="15" y2="12"/><line x1="9" y1="16" x2="13" y2="16"/></svg>',
+    box: '<svg class="ic" viewBox="0 0 24 24"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>',
+    bell: '<svg class="ic" viewBox="0 0 24 24"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>',
+    dollar: '<svg class="ic" viewBox="0 0 24 24"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>',
+    flame: '<svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>',
+    clock: '<svg class="ic ic-sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>',
+    pin: '<svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>',
+    phone: '<svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg>',
+    msg: '<svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>',
+    print: '<svg class="ic ic-sm" viewBox="0 0 24 24"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>',
+    check: '<svg class="ic ic-sm" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>',
+    pkg: '<svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>',
+    chev: '<svg class="ic ic-sm" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>',
+    undo: '<svg class="ic ic-sm" viewBox="0 0 24 24"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>',
+    x: '<svg class="ic ic-sm" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>',
+    send: '<svg class="ic ic-sm" viewBox="0 0 24 24"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>',
+    copy: '<svg class="ic ic-sm" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>',
+    alert: '<svg class="ic" viewBox="0 0 24 24"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>'
+  };
   const STATUSES = [
-    { id: 'todos', label: 'Todos' },
-    { id: 'nuevo', label: '🔴 Nuevos' },
-    { id: 'aceptado', label: '⏳ Por preparar' },
-    { id: 'preparando', label: '🔥 Preparando' },
-    { id: 'por_despachar', label: '📦 Por despachar' },
-    { id: 'camino', label: '🛵 En camino' },
-    { id: 'entregado', label: '✅ Entregados' },
-    { id: 'cancelado', label: '✖ Rechazados' }
+    { id: 'todos', label: 'Todos', color: '#18181B' },
+    { id: 'nuevo', label: 'Nuevos', color: '#E11D48' },
+    { id: 'aceptado', label: 'Por preparar', color: '#4F46E5' },
+    { id: 'preparando', label: 'Preparando', color: '#D97706' },
+    { id: 'por_despachar', label: 'Por despachar', color: '#0284C7' },
+    { id: 'camino', label: 'En camino', color: '#0D9488' },
+    { id: 'entregado', label: 'Entregados', color: '#16A34A' },
+    { id: 'cancelado', label: 'Rechazados', color: '#64748B' }
   ];
   const STATUS_LABELS = {
-    nuevo: '🆕 NUEVO',
-    aceptado: '⏳ Por preparar',
-    preparando: '🔥 Preparando',
-    por_despachar: '📦 Por despachar',
-    camino: '🛵 En camino',
-    entregado: '✅ Entregado',
-    cancelado: '✖ Rechazado'
+    nuevo: 'Nuevo',
+    aceptado: 'Por preparar',
+    preparando: 'Preparando',
+    por_despachar: 'Por despachar',
+    camino: 'En camino',
+    entregado: 'Entregado',
+    cancelado: 'Rechazado'
   };
 
   if (!C.supabase || !C.supabase.url || !C.supabase.anonKey) {
@@ -42,8 +62,12 @@
   let inventory = [];
   let expenses = [];
   let chartInstances = {};
-  let menuOverrides = { disabled_flavors: [], price_overrides: {}, payment_overrides: {} };
+  let menuOverrides = { disabled_flavors: [], price_overrides: {}, payment_overrides: {}, delivery_overrides: {}, blocked_slots: { dates: [], slots: [] } };
   let filter = 'todos';
+  let orderSearchQuery = '';
+  let viewDensity = localStorage.getItem('deditos_admin_density') || 'compact';
+  let expandedOrderIds = new Set();
+  let kitchenOpen = false;
   let invFilter = 'todos';
   let reportPeriod = 'hoy';
   let calDate = new Date();
@@ -173,6 +197,7 @@
   }
 
   function showLogin() {
+    document.body.classList.add('login-mode');
     $('#loginView').classList.remove('hidden');
     $('#dashView').classList.add('hidden');
     $('#topActions').classList.add('hidden');
@@ -181,6 +206,7 @@
   }
 
   async function showDash() {
+    document.body.classList.remove('login-mode');
     $('#loginView').classList.add('hidden');
     $('#dashView').classList.remove('hidden');
     $('#topActions').classList.remove('hidden');
@@ -255,17 +281,23 @@
   async function loadMenuOverrides() {
     const { data, error } = await sb.from('menu_overrides').select('*').eq('id', 'default').maybeSingle();
     if (!error && data) {
+      const blk = data.blocked_slots || {};
       menuOverrides = {
         disabled_flavors: Array.isArray(data.disabled_flavors) ? data.disabled_flavors : [],
         price_overrides: data.price_overrides || {},
-        payment_overrides: data.payment_overrides || {}
+        payment_overrides: data.payment_overrides || {},
+        delivery_overrides: data.delivery_overrides || {},
+        blocked_slots: {
+          dates: Array.isArray(blk.dates) ? blk.dates : [],
+          slots: Array.isArray(blk.slots) ? blk.slots : []
+        }
       };
       renderMenuAdmin();
     }
   }
 
   async function loadExpenses() {
-    const { data, error } = await sb.from('expenses').select('*').order('expense_date', { ascending: false }).order('created_at', { ascending: false }).limit(300);
+    const { data, error } = await sb.from('expenses').select('*').order('expense_date', { ascending: false }).order('created_at', { ascending: false }).limit(5000);
     if (error) { console.warn('Tabla expenses pendiente:', error.message); return; }
     expenses = data || [];
     renderReport();
@@ -446,9 +478,31 @@
     return new Date(y, mo - 1, d, h, min, 0, 0).getTime();
   }
 
+  async function togglePaid(id, btn) {
+    const order = orders.find(o => o.id === id);
+    if (!order) return;
+    const next = !order.paid;
+    if (btn) btn.disabled = true;
+    const { error } = await sb.from('orders').update({ paid: next }).eq('id', id);
+    if (error) {
+      if (btn) btn.disabled = false;
+      alert('No se pudo actualizar estado de pago (ejecuta supabase-setup.sql si falta la columna paid): ' + error.message);
+      return;
+    }
+    order.paid = next;
+    toast(next ? `Pago verificado · #${order.order_code}` : `Marcado por cobrar · #${order.order_code}`);
+    render();
+  }
+
   async function setStatus(id, status, btn) {
     const order = orders.find(o => o.id === id);
     if (!order || order.status === status) return;
+
+    // Alerta si se pasa a preparar o despachar sin haber marcado el pago verificado
+    if ((status === 'preparando' || status === 'por_despachar') && !order.paid) {
+      const okPay = confirm(`⚠️ Pago sin verificar\n\nEl pedido #${order.order_code} (${order.customer_name} · ${money(order.total)}) aún figura como POR COBRAR.\n\n¿Seguro que quieres pasarlo a "${STATUS_LABELS[status] || status}"?`);
+      if (!okPay) return;
+    }
 
     // Alerta si se pasa a preparar con más de 3 horas de anticipación
     if (status === 'preparando') {
@@ -650,12 +704,12 @@
     const todayDeditos = todayOrders.filter(o => o.status !== 'cancelado').reduce((s, o) => s + calcOrderDeditos(o).total, 0);
 
     document.title = pendingCount ? `(${pendingCount}) Nuevo · Admin Deditos Cali` : 'Admin · Deditos Cali';
-    $('#tabOrders').innerHTML = `<span class="ti">📋</span><span>${pendingCount ? `Pedidos (${pendingCount})` : 'Pedidos'}</span>`;
+    $('#tabOrders').innerHTML = `<span class="ti">${IC.orders}</span><span>Pedidos</span>${pendingCount ? `<span class="tbadge">${pendingCount}</span>` : ''}`;
 
     const banner = $('#newBanner');
     if (pendingCount) {
       banner.classList.remove('hidden');
-      banner.innerHTML = `<span>🔔 Tienes ${pendingCount} pedido${pendingCount > 1 ? 's nuevos' : ' nuevo'} por revisar</span>${filter !== 'nuevo' ? '<button id="viewNewBtn">Ver nuevos</button>' : ''}`;
+      banner.innerHTML = `<span style="display:inline-flex;align-items:center;gap:.45rem">${IC.bell} Tienes ${pendingCount} pedido${pendingCount > 1 ? 's nuevos' : ' nuevo'} por revisar</span>${filter !== 'nuevo' ? '<button id="viewNewBtn">Ver nuevos</button>' : ''}`;
       if ($('#viewNewBtn')) $('#viewNewBtn').onclick = () => { filter = 'nuevo'; render(); };
     } else {
       banner.classList.add('hidden');
@@ -673,10 +727,10 @@
         const extraTxt = liveTrackOrders.length > 1 ? ` (+${liveTrackOrders.length - 1} más)` : '';
         tBanner.classList.remove('hidden');
         tBanner.innerHTML = `
-          <span>🛵 Domiciliario inició pedido <b>#${esc(firstO.order_code)}</b> (${esc(firstO.customer_name)})${extraTxt}</span>
+          <span>Domiciliario en ruta · Pedido <b>#${esc(firstO.order_code)}</b> (${esc(firstO.customer_name)})${extraTxt}</span>
           <div class="track-banner-btns">
-            <button type="button" id="sendTrackBannerBtn">📲 Enviar rastreo al cliente</button>
-            <button type="button" id="viewTrackBannerBtn" style="background:rgba(255,255,255,.22);color:#fff">📍 Ver mapa</button>
+            <button type="button" id="sendTrackBannerBtn">${IC.send} Enviar rastreo</button>
+            <button type="button" id="viewTrackBannerBtn" style="background:rgba(255,255,255,.22);color:#fff">${IC.pin} Ver mapa</button>
           </div>`;
         $('#sendTrackBannerBtn').onclick = () => sendTrackToCustomer(firstO, firstTr);
         $('#viewTrackBannerBtn').onclick = () => openTrackModal(firstTr.track_token);
@@ -690,9 +744,9 @@
       if (pendingWaPrompt) {
         waBan.classList.remove('hidden');
         waBan.innerHTML = `
-          <span>📲 Listo para enviar aviso por WhatsApp del pedido <b>#${esc(pendingWaPrompt.code)}</b> (${esc(pendingWaPrompt.name)})</span>
+          <span>Aviso listo para WhatsApp · <b>#${esc(pendingWaPrompt.code)}</b> (${esc(pendingWaPrompt.name)})</span>
           <div class="track-banner-btns">
-            <a href="${pendingWaPrompt.url}" target="_blank" id="openPendingWaBtn" style="background:#fff;color:#15803d;border-radius:999px;padding:.4rem .85rem;font-weight:700;font-size:.78rem;text-decoration:none">📲 Abrir WhatsApp</a>
+            <a href="${pendingWaPrompt.url}" target="_blank" id="openPendingWaBtn" style="color:#15803D">${IC.msg} Abrir WhatsApp</a>
             <button type="button" id="dismissPendingWaBtn" style="background:rgba(255,255,255,.22);color:#fff">✕</button>
           </div>`;
         $('#openPendingWaBtn').onclick = () => { pendingWaPrompt = null; waBan.classList.add('hidden'); };
@@ -703,20 +757,88 @@
     }
 
     $('#kpis').innerHTML = `
-      <div class="kpi accent"><small>Nuevos por atender</small><b>${pendingCount}</b></div>
-      <div class="kpi"><small>Pedidos hoy</small><b>${todayOrders.length}</b></div>
-      <div class="kpi"><small>Dedos vendidos hoy</small><b>${todayDeditos}</b></div>
-      <div class="kpi"><small>Ventas de hoy</small><b>${money(todaySales)}</b></div>`;
+      <div class="kpi ${pendingCount ? 'neg' : 'accent'}"><div class="kpi-body"><small>Nuevos</small><b>${pendingCount}</b></div><div class="kpi-ic">${IC.bell}</div></div>
+      <div class="kpi"><div class="kpi-body"><small>Pedidos hoy</small><b>${todayOrders.length}</b></div><div class="kpi-ic">${IC.orders}</div></div>
+      <div class="kpi"><div class="kpi-body"><small>Dedos hoy</small><b>${todayDeditos}</b></div><div class="kpi-ic">${IC.box}</div></div>
+      <div class="kpi pos"><div class="kpi-body"><small>Ventas hoy</small><b>${money(todaySales)}</b></div><div class="kpi-ic">${IC.dollar}</div></div>`;
+
+    // Resumen de cocina (pedidos activos por preparar / preparando)
+    const kEl = $('#kitchenSummary');
+    if (kEl) {
+      const activeOrders = orders.filter(o => o.status === 'nuevo' || o.status === 'aceptado' || o.status === 'preparando');
+      const byFlavorMode = {};
+      let totPend = 0, totFritos = 0, totCong = 0;
+      activeOrders.forEach(o => {
+        (o.items || []).forEach(it => {
+          if (it.type && it.type !== 'box') return;
+          const units = (it.boxQty || 0) * (it.count || 1);
+          if (!units) return;
+          const sz = it.size || (/mini/i.test(it.title || '') ? 'mini' : 'tradicional');
+          const mode = it.mode === 'congelados' ? 'congelados' : 'fritos';
+          totPend += units;
+          if (mode === 'congelados') totCong += units; else totFritos += units;
+          const fls = Array.isArray(it.flavors) && it.flavors.length ? it.flavors : ['sin_sabor'];
+          const base = Math.floor(units / fls.length);
+          let rem = units % fls.length;
+          fls.forEach(fid => {
+            const add = base + (rem > 0 ? 1 : 0);
+            if (rem > 0) rem--;
+            const key = `${sz}:${fid}`;
+            if (!byFlavorMode[key]) byFlavorMode[key] = { sz, fid, fritos: 0, cong: 0, total: 0 };
+            byFlavorMode[key].total += add;
+            if (mode === 'congelados') byFlavorMode[key].cong += add; else byFlavorMode[key].fritos += add;
+          });
+        });
+      });
+      if (activeOrders.length && totPend > 0) {
+        const invById = Object.fromEntries(inventory.map(r => [r.id, r.stock_units || 0]));
+        const chips = Object.values(byFlavorMode).sort((a, b) => b.total - a.total).map(x => {
+          const fname = (flavorMeta[x.fid] && flavorMeta[x.fid].name) || (x.fid === 'sin_sabor' ? 'Sin sabor' : x.fid);
+          const szLbl = x.sz === 'mini' ? 'Mini' : 'Trad.';
+          const stVal = invById[`${x.sz}:${x.fid}`];
+          const isShort = stVal != null && stVal < 0;
+          const mDetail = [x.fritos ? `${x.fritos} frito` : '', x.cong ? `${x.cong} cong.` : ''].filter(Boolean).join(' · ');
+          return `<span class="kitem ${isShort ? 'short' : ''}"><b>${x.total}</b> ${esc(fname)} <small>${szLbl} (${mDetail})${isShort ? ` · faltan ${Math.abs(stVal)}` : ''}</small></span>`;
+        }).join('');
+        kEl.classList.remove('hidden');
+        kEl.innerHTML = `
+          <button type="button" class="kitchen-head" id="kitchenToggleBtn">
+            <span style="display:inline-flex;align-items:center;gap:.45rem">${IC.flame} <span>Cocina pendiente: <b>${totPend} deditos</b></span> <small>(${activeOrders.length} ped. · ${totFritos} fritos / ${totCong} cong.)</small></span>
+            <span style="display:inline-flex;align-items:center;gap:.2rem;color:var(--muted);font-size:.73rem">${kitchenOpen ? 'Ocultar' : 'Desglose'} ${IC.chev}</span>
+          </button>
+          <div class="kitchen-body ${kitchenOpen ? '' : 'hidden'}">
+            <div class="kitchen-grid">${chips}</div>
+          </div>`;
+        $('#kitchenToggleBtn').onclick = () => {
+          kitchenOpen = !kitchenOpen;
+          kEl.querySelector('.kitchen-body').classList.toggle('hidden', !kitchenOpen);
+          $('#kitchenToggleBtn').lastElementChild.innerHTML = `${kitchenOpen ? 'Ocultar' : 'Desglose'} ${IC.chev}`;
+        };
+      } else {
+        kEl.classList.add('hidden');
+      }
+    }
 
     $('#filters').innerHTML = STATUSES.map(s => {
       const cnt = s.id === 'todos' ? orders.length : orders.filter(o => o.status === s.id).length;
-      return `<button class="chip ${filter === s.id ? 'active' : ''}" data-f="${s.id}">${s.label} (${cnt})</button>`;
+      const dot = s.id === 'todos' ? '' : `<i class="cdot" style="background:${s.color}"></i>`;
+      return `<button class="chip ${filter === s.id ? 'active' : ''}" data-f="${s.id}">${dot}<span>${s.label}</span><span class="ccnt">${cnt}</span></button>`;
     }).join('');
     document.querySelectorAll('#filters .chip').forEach(b => b.onclick = () => { filter = b.dataset.f; render(); });
 
-    const list = filter === 'todos' ? orders : orders.filter(o => o.status === filter);
+    const qNorm = orderSearchQuery.trim().toLowerCase();
+    const list = orders.filter(o => {
+      if (filter !== 'todos' && o.status !== filter) return false;
+      if (!qNorm) return true;
+      const hay = `${o.order_code || ''} ${o.customer_name || ''} ${o.customer_phone || ''} ${o.barrio || ''} ${o.address || ''}`.toLowerCase();
+      return hay.includes(qNorm);
+    });
+    const grid = $('#ordersGrid');
+    grid.classList.toggle('detailed', viewDensity === 'detailed');
     if (!list.length) {
-      $('#ordersGrid').innerHTML = '<div class="empty">No hay pedidos en esta vista todavía.</div>';
+      grid.innerHTML = `<div class="empty">${qNorm ? `Sin resultados para "${esc(orderSearchQuery)}".` : 'No hay pedidos en esta vista todavía.'}</div>`;
+      renderCalendar();
+      renderReport();
       return;
     }
 
@@ -738,98 +860,180 @@
     window._orderCardHtml = o => {
       const dt = new Date(o.created_at);
       const timeStr = dt.toLocaleString('es-CO', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
-      const itemsHtml = (o.items || []).map(i => `<div class="oitem"><b>${i.count} × ${esc(i.title)}</b> — ${money(i.total)}${i.detail ? `<small>${esc(i.detail)}</small>` : ''}</div>`).join('');
       const waPhone = '57' + normPhone(o.customer_phone);
       const mapUrl = o.lat && o.lng ? `https://maps.google.com/?q=${Number(o.lat)},${Number(o.lng)}` : null;
       const conflict = findConflict(o);
+      const isExpanded = expandedOrderIds.has(o.id);
+
       const conflictHtml = conflict ? `
         <div class="conflict-box">
-          <b>⚠️ POSIBLE PEDIDO REPETIDO (CONFLICTO)</b>
-          <span>Este mismo celular tiene un pedido igual (#${esc(conflict.order_code)}). Confirma si es otro pedido real o repetido:</span>
+          <b>Posible pedido repetido (#${esc(conflict.order_code)})</b>
+          <span>Mismo celular y productos en menos de 12 h. Confirma si es real:</span>
           <div class="conflict-actions">
-            <button class="c-ok" data-valid="${esc(o.id)}">✅ Es válido</button>
-            <button class="c-del" data-id="${esc(o.id)}" data-s="cancelado">🗑️ Cancelar repetido</button>
+            <button class="c-ok" data-valid="${esc(o.id)}">Es válido</button>
+            <button class="c-del" data-id="${esc(o.id)}" data-s="cancelado">Cancelar repetido</button>
           </div>
         </div>` : '';
 
+      const items = o.items || [];
+      const itemsHtml = items.map(i => `
+        <div class="oitem">
+          <div><b>${i.count} × ${esc(i.title)}</b>${i.detail ? `<small>${esc(i.detail)}</small>` : ''}</div>
+          <b class="num">${money(i.total)}</b>
+        </div>`).join('');
+      const compactProdTxt = items.map(i => `${i.count}× ${i.title}`).join(' · ') || 'Sin detalle';
+
       const dInfo = calcOrderDeditos(o);
-      const dParts = Object.entries(dInfo.byKey).map(([k, qty]) => {
+      const flavorChipsHtml = Object.entries(dInfo.byKey).map(([k, qty]) => {
         const [sz, fid] = k.split(':');
-        return `${qty} ${esc((flavorMeta[fid] && flavorMeta[fid].name) || fid)} (${sz === 'mini' ? 'Mini' : 'Trad.'})`;
-      });
-      const dedosSummary = dInfo.total
-        ? `<div class="dedos-box">🥢 <b>${dInfo.total} deditos</b>${dParts.length ? `: ${dParts.join(' · ')}` : ''} ${o.inventory_deducted ? '· ✅ Descontado' : '· ⏳ Sin descontar'}</div>`
-        : '';
+        return `<span class="ftag">${qty} ${esc((flavorMeta[fid] && flavorMeta[fid].name) || fid)} · ${sz === 'mini' ? 'Mini' : 'Trad.'}</span>`;
+      }).join('');
 
       const statusTxt = STATUS_LABELS[o.status] || o.status;
       const tr = trackingMap[o.id];
-      let trackHtml = '';
-      if (o.status !== 'entregado' && o.status !== 'cancelado') {
-        if (tr && tr.active) {
-          const updAgo = tr.updated_at ? Math.max(0, Math.round((Date.now() - new Date(tr.updated_at).getTime()) / 1000)) : 0;
-          const updLbl = updAgo < 60 ? `Hace ${updAgo} s` : `Hace ${Math.round(updAgo / 60)} min`;
-          trackHtml = `
-            <div class="track-box live">
-              <div class="tb-top"><span>🟢 <b>Domiciliario en ruta</b> · ${updLbl}</span><button type="button" data-trk-view="${tr.track_token}" style="border:0;background:transparent;color:#0284c7;font-weight:700;padding:0;font-size:.8rem">📍 Ver mapa</button></div>
-              <div class="tb-actions">
-                <button type="button" class="tb-go" data-trk-wa="${o.id}">📲 Enviar rastreo al cliente</button>
-                <button type="button" data-trk-copy="${o.id}">📋 Copiar rastreo</button>
-              </div>
-            </div>`;
-        } else if (o.status === 'preparando' || o.status === 'por_despachar' || o.status === 'camino') {
-          trackHtml = `
-            <div class="track-box">
-              <div class="tb-top"><span>🛵 <b>Seguimiento de envío</b></span><small style="color:var(--muted)">${tr ? 'Listo · esperando inicio' : 'Sin enlace aún'}</small></div>
-              <div class="tb-actions">
-                <button type="button" data-drv-wa="${o.id}">📲 Enviar ruta a domiciliario</button>
-                <button type="button" data-drv-copy="${o.id}">📋 Link domiciliario</button>
-              </div>
-            </div>`;
-        }
+      const trLive = !!(tr && tr.active && o.status !== 'entregado' && o.status !== 'cancelado');
+
+      let liveTrackBanner = '';
+      if (trLive) {
+        const updAgo = tr.updated_at ? Math.max(0, Math.round((Date.now() - new Date(tr.updated_at).getTime()) / 1000)) : 0;
+        const updLbl = updAgo < 60 ? `hace ${updAgo} s` : `hace ${Math.round(updAgo / 60)} min`;
+        liveTrackBanner = `
+          <div class="track-box live">
+            <div class="tb-top"><span>● Domiciliario en ruta · ${updLbl}</span><button type="button" data-trk-view="${tr.track_token}" style="border:0;background:transparent;color:#0F766E;font-weight:800;padding:0;font-size:.74rem">Ver mapa →</button></div>
+            <div class="tb-actions">
+              <button type="button" class="tb-go" data-trk-wa="${o.id}">${IC.send} Enviar rastreo</button>
+              <button type="button" data-trk-copy="${o.id}">${IC.copy} Copiar link</button>
+            </div>
+          </div>`;
       }
-      return `<article class="ocard st-${esc(o.status)} ${conflict ? 'conflict' : ''}">
+
+      const dispatchTrackBox = (!trLive && (o.status === 'preparando' || o.status === 'por_despachar' || o.status === 'camino')) ? `
+        <div class="track-box">
+          <div class="tb-top"><span>Enlace domiciliario</span><small style="color:var(--muted)">${tr ? 'Listo · esperando inicio' : 'Sin enviar'}</small></div>
+          <div class="tb-actions">
+            <button type="button" data-drv-wa="${o.id}">${IC.send} Enviar a domi</button>
+            <button type="button" data-drv-copy="${o.id}">${IC.copy} Copiar link</button>
+          </div>
+        </div>` : '';
+
+      let primaryBtn = '';
+      if (o.status === 'nuevo') primaryBtn = `<button class="btn-main" data-id="${o.id}" data-s="aceptado">${IC.check} Aceptar</button>`;
+      else if (o.status === 'aceptado') primaryBtn = `<button class="btn-main" data-id="${o.id}" data-s="preparando">${IC.flame} Preparar</button>`;
+      else if (o.status === 'preparando') primaryBtn = `<button class="btn-main" data-id="${o.id}" data-s="por_despachar">${IC.pkg} Por despachar</button>`;
+      else if (o.status === 'por_despachar' || o.status === 'camino') primaryBtn = `<button class="btn-main" data-id="${o.id}" data-s="entregado">${IC.check} Entregado</button>`;
+      else if (o.status === 'cancelado') primaryBtn = `<button class="btn-main" data-id="${o.id}" data-s="nuevo">${IC.undo} Reactivar</button>`;
+
+      const secBtns = [];
+      if (o.status === 'preparando') secBtns.push(`<button type="button" data-id="${o.id}" data-s="aceptado">${IC.undo} Por preparar</button>`);
+      if (o.status === 'por_despachar' || o.status === 'camino') secBtns.push(`<button type="button" data-id="${o.id}" data-s="preparando">${IC.undo} Preparar</button>`);
+      if (o.status !== 'cancelado' && o.status !== 'entregado') secBtns.push(`<button type="button" class="danger" data-id="${o.id}" data-s="cancelado">${IC.x} Rechazar</button>`);
+
+      const shortPlace = [o.customer_name, o.barrio || o.address].filter(Boolean).join(' · ');
+
+      return `<article class="ocard st-${esc(o.status)} ${conflict ? 'conflict' : ''} ${isExpanded ? 'expanded' : ''}" data-card="${esc(o.id)}">
         <div class="ohead">
-          <div><span class="ocode">#${esc(o.order_code)}</span> <span class="otime">· ${esc(timeStr)}</span></div>
-          <span class="badge b-${esc(o.status)}">${esc(statusTxt)}</span>
+          <div class="ohead-l">
+            <span class="ocode">#${esc(o.order_code)}</span>
+            <span class="badge"><i></i>${esc(statusTxt)}</span>
+            <span class="otime">${esc(timeStr)}</span>
+          </div>
+          <span class="ohead-total">${money(o.total)}</span>
         </div>
-        ${conflictHtml}
-        <div class="osec">1. Entrega</div>
-        <div class="ometa">
-          <span>🗓️ <b>Para:</b> ${esc(o.when_text)}</span>
-          <span>📍 ${esc(o.address)}${o.barrio ? ', ' + esc(o.barrio) : ''}${o.address_ref ? ` (${esc(o.address_ref)})` : ''}</span>
-          ${o.zone_name ? `<span>🛵 ${esc(o.zone_name)} (${o.distance_km} km) ${mapUrl ? `· <a href="${mapUrl}" target="_blank">🗺️ Ver mapa</a>` : ''}</span>` : ''}
-          <span>🙋 <b>${esc(o.customer_name)}</b> · <a href="tel:${esc(o.customer_phone)}">${esc(o.customer_phone)}</a> · <a href="https://wa.me/${waPhone}" target="_blank">💬 WhatsApp</a></span>
-        </div>
-        <div class="osec">2. Producto</div>
-        <div class="oitems">${itemsHtml}</div>
-        ${dedosSummary}
-        ${o.notes ? `<div class="onotes">📝 ${esc(o.notes)}</div>` : ''}
-        <div class="osec">3. Total</div>
-        <div class="ototal"><span>Subtotal ${money(o.products_total)} + Envío ${money(o.delivery_fee)} · ${esc(o.payment_method)}</span><strong>${money(o.total)}</strong></div>
-        ${trackHtml}
-        <div class="oactions">
-          ${o.status === 'nuevo' ? `<button class="go" data-id="${o.id}" data-s="aceptado">✅ Aceptar</button>` : ''}
-          ${o.status === 'aceptado' ? `<button class="go" data-id="${o.id}" data-s="preparando">🔥 Preparar</button>` : ''}
-          ${o.status === 'preparando' ? `<button class="go" data-id="${o.id}" data-s="por_despachar">📦 Por despachar</button><button data-id="${o.id}" data-s="aceptado">↩ Por preparar</button>` : ''}
-          ${(o.status === 'por_despachar' || o.status === 'camino') ? `<button class="go" data-id="${o.id}" data-s="entregado">✅ Entregado</button><button data-id="${o.id}" data-s="preparando">↩ Preparar</button>` : ''}
-          ${o.status === 'cancelado' ? `<button data-id="${o.id}" data-s="nuevo">↩ Reactivar</button>` : ''}
-          <button type="button" data-wa="${o.id}">📲 Avisar</button>
-          <button data-print="${o.id}">🖨️ Imprimir</button>
-          ${o.status !== 'cancelado' && o.status !== 'entregado' ? `<button data-id="${o.id}" data-s="cancelado">✖ Rechazar</button>` : ''}
+
+        <div class="obody">
+          ${conflictHtml}
+
+          <!-- 1. Entrega (resumen compacto siempre visible) -->
+          <div class="ostep-row">
+            <span class="ostep-n">1</span>
+            <div class="ostep-c">
+              <div class="owhen">${IC.clock} <span>${esc(o.when_text)}</span></div>
+              <div class="oplace">
+                <span class="oplace-txt">${esc(shortPlace)}</span>
+                <span class="oquick-icons">
+                  <a class="qico" href="tel:${esc(o.customer_phone)}" title="Llamar">${IC.phone}</a>
+                  <a class="qico wa" href="https://wa.me/${waPhone}" target="_blank" title="Chat WhatsApp">${IC.msg}</a>
+                  ${mapUrl ? `<a class="qico" href="${mapUrl}" target="_blank" title="Ver en Google Maps">${IC.pin}</a>` : ''}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <!-- 2. Producto (resumen escaneable) -->
+          <div class="ostep-row">
+            <span class="ostep-n">2</span>
+            <div class="ostep-c oprod-compact">
+              ${dInfo.total ? `<span class="dedos-pill">${dInfo.total} und</span>` : ''}
+              <span class="oprod-line">${esc(compactProdTxt)}</span>
+              ${o.notes ? '<span class="note-flag">Nota</span>' : ''}
+            </div>
+          </div>
+
+          <!-- 3. Total y pago -->
+          <div class="ostep-row">
+            <span class="ostep-n">3</span>
+            <div class="ostep-c opay-strip">
+              <span style="display:inline-flex;align-items:center;gap:.32rem;flex-wrap:wrap">
+                <span class="pay-pill">${esc(o.payment_method)}</span>
+                ${o.status !== 'cancelado' ? `<button type="button" class="paid-btn ${o.paid ? 'is-paid' : 'unpaid'}" data-paid="${o.id}" title="Cambiar estado de pago">${o.paid ? `${IC.check} Pagado` : 'Por cobrar'}</button>` : ''}
+              </span>
+              <span class="num">Prod ${money(o.products_total)} + Envío ${money(o.delivery_fee)}</span>
+            </div>
+          </div>
+
+          ${liveTrackBanner}
+
+          <!-- Detalle expandible (en orden 1. Entrega -> 2. Producto -> 3. Total) -->
+          <div class="odetails">
+            <div>
+              <div class="osec">1. Entrega completa</div>
+              <div class="ometa-full">
+                <span><b>Dirección:</b> ${esc(o.address)}${o.barrio ? ', ' + esc(o.barrio) : ''}${o.address_ref ? ` (${esc(o.address_ref)})` : ''}</span>
+                ${o.zone_name ? `<span><b>Zona:</b> ${esc(o.zone_name)} (${o.distance_km} km) ${mapUrl ? `· <a href="${mapUrl}" target="_blank">Ver mapa ↗</a>` : ''}</span>` : ''}
+                <span><b>Cliente:</b> ${esc(o.customer_name)} · <a href="tel:${esc(o.customer_phone)}">${esc(o.customer_phone)}</a></span>
+              </div>
+            </div>
+            <div>
+              <div class="osec">2. Detalle de producto ${o.inventory_deducted ? '· Inventario descontado' : '· Sin descontar'}</div>
+              <div class="oitems">${itemsHtml}</div>
+              ${flavorChipsHtml ? `<div class="flavor-tags" style="margin-top:.4rem">${flavorChipsHtml}</div>` : ''}
+              ${o.notes ? `<div class="onotes" style="margin-top:.4rem"><b>Nota:</b> ${esc(o.notes)}</div>` : ''}
+            </div>
+            ${dispatchTrackBox}
+            ${secBtns.length ? `<div class="osec-actions">${secBtns.join('')}</div>` : ''}
+          </div>
+
+          <!-- Barra de acciones limpia -->
+          <div class="oactions">
+            ${primaryBtn}
+            <button type="button" class="btn-ico wa" data-wa="${o.id}" title="Avisar estado por WhatsApp">${IC.msg}</button>
+            <button type="button" class="btn-ico" data-print="${o.id}" title="Imprimir comanda">${IC.print}</button>
+            <button type="button" class="btn-ico btn-toggle" data-toggle-detail="${o.id}" title="Ver detalle">${isExpanded ? 'Ocultar' : 'Detalle'} ${IC.chev}</button>
+          </div>
         </div>
       </article>`;
     };
 
     window._bindOrderActions = root => {
-      root.querySelectorAll('.oactions button[data-s], .conflict-actions button[data-s]').forEach(b => b.onclick = () => setStatus(b.dataset.id, b.dataset.s, b));
+      root.querySelectorAll('button[data-s]').forEach(b => b.onclick = () => setStatus(b.dataset.id, b.dataset.s, b));
+      root.querySelectorAll('button[data-paid]').forEach(b => b.onclick = () => togglePaid(b.dataset.paid, b));
       root.querySelectorAll('.conflict-actions button[data-valid]').forEach(b => b.onclick = async () => {
         b.disabled = true;
         const { error } = await sb.from('orders').update({ duplicate_reviewed: true }).eq('id', b.dataset.valid);
         if (error) { b.disabled = false; alert(error.message); return; }
         const ord = orders.find(x => x.id === b.dataset.valid);
         if (ord) ord.duplicate_reviewed = true;
-        toast('✅ Marcado como pedido válido');
+        toast('Marcado como pedido válido');
         render();
+      });
+      root.querySelectorAll('button[data-toggle-detail]').forEach(b => b.onclick = () => {
+        const id = b.dataset.toggleDetail;
+        const card = b.closest('.ocard');
+        if (!card) return;
+        const open = !card.classList.contains('expanded');
+        card.classList.toggle('expanded', open);
+        if (open) expandedOrderIds.add(id); else expandedOrderIds.delete(id);
+        b.innerHTML = `${open ? 'Ocultar' : 'Detalle'} ${IC.chev}`;
       });
       root.querySelectorAll('.oactions button[data-wa]').forEach(b => b.onclick = () => {
         const o = orders.find(x => x.id === b.dataset.wa);
@@ -843,11 +1047,11 @@
         const drvUrl = driverPageUrl(tr.driver_token);
         const msg = `🛵 Domicilio Deditos Cali · Pedido #${o.order_code}\n👤 ${o.customer_name} (${o.customer_phone})\n📍 ${o.address}${o.barrio ? ', ' + o.barrio : ''}${o.address_ref ? ' (' + o.address_ref + ')' : ''}\n💵 ${money(o.total)} · ${o.payment_method}\n\nAbre este enlace al salir para compartir tu ubicación en vivo:\n${drvUrl}`;
         const w = window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank');
-        if (!w) copyUrlText(drvUrl, '📋 Enlace de domiciliario copiado');
+        if (!w) copyUrlText(drvUrl, 'Enlace de domiciliario copiado');
       });
       root.querySelectorAll('button[data-drv-copy]').forEach(b => b.onclick = async () => {
         const tr = trackingMap[b.dataset.drvCopy] || await ensureTrackingForOrder(b.dataset.drvCopy);
-        if (tr) copyUrlText(driverPageUrl(tr.driver_token), '📋 Link de domiciliario copiado');
+        if (tr) copyUrlText(driverPageUrl(tr.driver_token), 'Link de domiciliario copiado');
       });
       root.querySelectorAll('button[data-trk-wa]').forEach(b => b.onclick = () => {
         const o = orders.find(x => x.id === b.dataset.trkWa);
@@ -856,7 +1060,7 @@
       });
       root.querySelectorAll('button[data-trk-copy]').forEach(b => b.onclick = () => {
         const tr = trackingMap[b.dataset.trkCopy];
-        if (tr) copyUrlText(trackPageUrl(tr.track_token), '📋 Enlace de rastreo copiado');
+        if (tr) copyUrlText(trackPageUrl(tr.track_token), 'Enlace de rastreo copiado');
       });
       root.querySelectorAll('button[data-trk-view]').forEach(b => b.onclick = () => {
         openTrackModal(b.dataset.trkView);
@@ -867,8 +1071,8 @@
       });
     };
 
-    $('#ordersGrid').innerHTML = list.map(window._orderCardHtml).join('');
-    window._bindOrderActions($('#ordersGrid'));
+    grid.innerHTML = list.map(window._orderCardHtml).join('');
+    window._bindOrderActions(grid);
     renderCalendar();
     renderReport();
     if (openModalOrderId) {
@@ -883,11 +1087,11 @@
     const sum = arr => arr.reduce((s, x) => s + (x.stock_units || 0), 0);
     const lowCount = inventory.filter(isLowStock).length;
 
-    $('#tabInventory').innerHTML = `<span class="ti">📦</span><span>${lowCount ? `Stock (${lowCount})` : 'Inventario'}</span>`;
+    $('#tabInventory').innerHTML = `<span class="ti">${IC.box}</span><span>Stock</span>${lowCount ? `<span class="tbadge">${lowCount}</span>` : ''}`;
     $('#invKpis').innerHTML = `
-      <div class="kpi accent"><small>Total Tradicionales</small><b>${sum(trad)}</b></div>
-      <div class="kpi"><small>Total Mini</small><b>${sum(mini)}</b></div>
-      <div class="kpi"><small>Stock bajo (≤30 Trad / ≤50 Mini)</small><b>${lowCount}</b></div>`;
+      <div class="kpi accent"><div class="kpi-body"><small>Tradicionales</small><b>${sum(trad)}</b></div><div class="kpi-ic">${IC.box}</div></div>
+      <div class="kpi"><div class="kpi-body"><small>Mini</small><b>${sum(mini)}</b></div><div class="kpi-ic">${IC.box}</div></div>
+      <div class="kpi ${lowCount ? 'neg' : 'pos'}"><div class="kpi-body"><small>Stock bajo (≤30 / ≤50)</small><b>${lowCount}</b></div><div class="kpi-ic">${IC.alert}</div></div>`;
 
     const INV_FILTERS = [
       { id: 'todos', label: 'Todos' },
@@ -1046,17 +1250,30 @@
   $('#calPrev').onclick = () => { calDate.setMonth(calDate.getMonth() - 1); renderCalendar(); };
   $('#calNext').onclick = () => { calDate.setMonth(calDate.getMonth() + 1); renderCalendar(); };
 
-  // ---------------- Menú y Precios dinámicos ----------------
+  // ---------------- Menú, Tarifas y Bloqueos de Agenda ----------------
+  const fmtSlotHour = h => `${((h + 11) % 12) + 1}:00 ${h < 12 ? 'AM' : 'PM'}`;
+  function allScheduleSlots() {
+    const out = [];
+    const o = C.business.openHour ?? 6, cl = C.business.closeHour ?? 19, blk = C.business.blockedHours || [12];
+    for (let h = o; h < cl; h++) {
+      if (blk.includes(h)) continue;
+      out.push(`${fmtSlotHour(h)} - ${fmtSlotHour(h + 1)}`);
+    }
+    return out;
+  }
+
   async function saveMenuOverrides() {
     const { error } = await sb.from('menu_overrides').upsert({
       id: 'default',
       disabled_flavors: menuOverrides.disabled_flavors,
       price_overrides: menuOverrides.price_overrides,
       payment_overrides: menuOverrides.payment_overrides || {},
+      delivery_overrides: menuOverrides.delivery_overrides || {},
+      blocked_slots: menuOverrides.blocked_slots || { dates: [], slots: [] },
       updated_at: new Date().toISOString()
     });
-    if (error) { alert('No se pudo guardar menú: ' + error.message); return; }
-    toast('✅ Menú y precios actualizados en la tienda');
+    if (error) { alert('No se pudo guardar (si agregaste tarifas/bloqueos, ejecuta primero supabase-setup.sql): ' + error.message); return; }
+    toast('Configuración actualizada en la tienda');
     renderMenuAdmin();
   }
 
@@ -1136,6 +1353,36 @@
         <div style="margin-top:1rem;display:flex;justify-content:flex-end">
           <button class="btn btn-primary" id="saveCostBtn">💾 Guardar costos</button>
         </div>
+      </div>
+      <div class="menu-sec">
+        <h3>🛵 Tarifas de domicilio por radio (km)</h3>
+        <div class="price-grid">${(C.deliveryZones || []).map(z => {
+          const delOv = menuOverrides.delivery_overrides || {};
+          const val = delOv[String(z.maxKm)] != null ? delOv[String(z.maxKm)] : z.price;
+          return `<div class="price-row"><span>${esc(z.name)} (hasta ${z.maxKm} km)</span><input type="number" min="0" step="500" data-dk="${z.maxKm}" value="${val}" /></div>`;
+        }).join('')}</div>
+        <div style="margin-top:1rem;display:flex;justify-content:flex-end">
+          <button class="btn btn-primary" id="saveDeliveryBtn">💾 Guardar tarifas de domicilio</button>
+        </div>
+      </div>
+      <div class="menu-sec">
+        <h3>🚫 Cerrar fechas o franjas horarias (Agenda)</h3>
+        <p style="font-size:.78rem;color:var(--muted);margin:0 0 .75rem">Bloquea un día festivo, cierre puntual o una franja horaria específica para que no se puedan agendar pedidos en la tienda ni en el bot.</p>
+        <div style="display:flex;gap:.5rem;flex-wrap:wrap;align-items:center">
+          <input type="date" id="blkDateIn" style="border:1px solid var(--border);border-radius:10px;padding:.45rem .65rem;font-family:inherit;font-size:.82rem;background:var(--surface-2)" />
+          <button type="button" class="btn btn-ghost" id="blkAddDateBtn">Cerrar día completo</button>
+          <select id="blkSlotSel" style="border:1px solid var(--border);border-radius:10px;padding:.45rem .65rem;font-family:inherit;font-size:.82rem;background:var(--surface-2)">${allScheduleSlots().map(s => `<option value="${esc(s)}">${esc(s)}</option>`).join('')}</select>
+          <button type="button" class="btn btn-primary" id="blkAddSlotBtn">Bloquear franja</button>
+        </div>
+        <div class="blk-chips" id="blkChipsList">${
+          ((menuOverrides.blocked_slots && menuOverrides.blocked_slots.dates) || []).map(d =>
+            `<span class="blk-chip">Día cerrado: ${esc(d)} <button type="button" data-unblk-date="${esc(d)}">✕</button></span>`
+          ).concat(
+            ((menuOverrides.blocked_slots && menuOverrides.blocked_slots.slots) || []).map(s =>
+              `<span class="blk-chip">${esc(s.replace('|', ' · '))} <button type="button" data-unblk-slot="${esc(s)}">✕</button></span>`
+            )
+          ).join('') || '<small style="color:var(--muted)">No hay fechas ni franjas bloqueadas manualmente.</small>'
+        }</div>
       </div>`;
 
     pane.querySelectorAll('.tog-btn[data-tog]').forEach(b => b.onclick = () => {
@@ -1177,6 +1424,46 @@
     };
     $('#savePricesBtn').onclick = savePriceOverrides;
     $('#saveCostBtn').onclick = savePriceOverrides;
+    $('#saveDeliveryBtn').onclick = () => {
+      const nextDel = {};
+      pane.querySelectorAll('.price-row input[data-dk]').forEach(inp => {
+        const v = Math.round(+inp.value);
+        if (v > 0) nextDel[inp.dataset.dk] = v;
+      });
+      menuOverrides.delivery_overrides = nextDel;
+      saveMenuOverrides();
+    };
+    const todayLocalIso = (() => { const n = new Date(); return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`; })();
+    if ($('#blkDateIn')) $('#blkDateIn').value = todayLocalIso;
+    $('#blkAddDateBtn').onclick = () => {
+      const d = $('#blkDateIn').value;
+      if (!d) return;
+      const cur = menuOverrides.blocked_slots || { dates: [], slots: [] };
+      const dates = new Set(cur.dates || []);
+      dates.add(d);
+      menuOverrides.blocked_slots = { dates: [...dates].sort(), slots: cur.slots || [] };
+      saveMenuOverrides();
+    };
+    $('#blkAddSlotBtn').onclick = () => {
+      const d = $('#blkDateIn').value;
+      const s = $('#blkSlotSel').value;
+      if (!d || !s) return;
+      const cur = menuOverrides.blocked_slots || { dates: [], slots: [] };
+      const slots = new Set(cur.slots || []);
+      slots.add(`${d}|${s}`);
+      menuOverrides.blocked_slots = { dates: cur.dates || [], slots: [...slots].sort() };
+      saveMenuOverrides();
+    };
+    pane.querySelectorAll('[data-unblk-date]').forEach(b => b.onclick = () => {
+      const cur = menuOverrides.blocked_slots || { dates: [], slots: [] };
+      menuOverrides.blocked_slots = { dates: (cur.dates || []).filter(x => x !== b.dataset.unblkDate), slots: cur.slots || [] };
+      saveMenuOverrides();
+    });
+    pane.querySelectorAll('[data-unblk-slot]').forEach(b => b.onclick = () => {
+      const cur = menuOverrides.blocked_slots || { dates: [], slots: [] };
+      menuOverrides.blocked_slots = { dates: cur.dates || [], slots: (cur.slots || []).filter(x => x !== b.dataset.unblkSlot) };
+      saveMenuOverrides();
+    });
   }
 
   // ---------------- Contabilidad, Gastos, Gráficos y CSV ----------------
@@ -1221,6 +1508,8 @@
     });
 
     const totalSales = valid.reduce((s, o) => s + (o.total || 0), 0);
+    const totalPaidSales = valid.filter(o => o.paid).reduce((s, o) => s + (o.total || 0), 0);
+    const totalUnpaidSales = totalSales - totalPaidSales;
     const totalDelivery = valid.reduce((s, o) => s + (o.delivery_fee || 0), 0);
     const totalProducts = valid.reduce((s, o) => s + (o.products_total || 0), 0);
     const totalExpenses = expList.reduce((s, e) => s + (e.amount || 0), 0);
@@ -1319,12 +1608,13 @@
       </div>
 
       <div class="kpis">
-        <div class="kpi accent"><small>Ingresos totales</small><b>${money(totalSales)}</b><small class="sub">${valid.length} válidos · ${canceled.length} rechazados</small></div>
-        <div class="kpi"><small>Ventas producto</small><b>${money(totalProducts)}</b><small class="sub">${totalDeditos} deditos vendidos</small></div>
-        <div class="kpi"><small>Domicilios cobrados</small><b>${money(totalDelivery)}</b><small class="sub">Ticket prom: ${money(avgTicket)}</small></div>
-        <div class="kpi neg"><small>Gastos / Compras</small><b>${money(totalExpenses)}</b><small class="sub">${expList.length} registro(s)</small></div>
-        <div class="kpi ${netProfit >= 0 ? 'pos' : 'neg'}"><small>Utilidad neta</small><b>${money(netProfit)}</b><small class="sub">Margen: ${marginPct}%</small></div>
-        <div class="kpi ${hasUnitCost ? (grossProdProfit >= 0 ? 'pos' : 'neg') : ''}"><small>Ganancia est. s/ producto</small><b>${hasUnitCost ? money(grossProdProfit) : 'Sin costo'}</b><small class="sub">${hasUnitCost ? `Costo prod: ${money(estProdCost)} · Margen ${prodMarginPct}%` : 'Configura costo unitario en ⚙️ Menú'}</small></div>
+        <div class="kpi accent"><div class="kpi-body"><small>Ingresos totales</small><b>${money(totalSales)}</b><small class="sub">${valid.length} válidos · ${canceled.length} rechazados</small></div><div class="kpi-ic">${IC.dollar}</div></div>
+        <div class="kpi ${totalUnpaidSales > 0 ? 'neg' : 'pos'}"><div class="kpi-body"><small>Cobrado / Por cobrar</small><b>${money(totalPaidSales)}</b><small class="sub">${totalUnpaidSales > 0 ? `Por cobrar: ${money(totalUnpaidSales)}` : 'Todo cobrado ✓'}</small></div><div class="kpi-ic">${IC.check}</div></div>
+        <div class="kpi"><div class="kpi-body"><small>Ventas producto</small><b>${money(totalProducts)}</b><small class="sub">${totalDeditos} deditos vendidos</small></div><div class="kpi-ic">${IC.box}</div></div>
+        <div class="kpi"><div class="kpi-body"><small>Domicilios</small><b>${money(totalDelivery)}</b><small class="sub">Ticket prom: ${money(avgTicket)}</small></div><div class="kpi-ic">${IC.pin}</div></div>
+        <div class="kpi neg"><div class="kpi-body"><small>Gastos / Compras</small><b>${money(totalExpenses)}</b><small class="sub">${expList.length} registro(s)</small></div><div class="kpi-ic">${IC.alert}</div></div>
+        <div class="kpi ${netProfit >= 0 ? 'pos' : 'neg'}"><div class="kpi-body"><small>Utilidad neta</small><b>${money(netProfit)}</b><small class="sub">Margen: ${marginPct}%</small></div><div class="kpi-ic">${IC.check}</div></div>
+        <div class="kpi ${hasUnitCost ? (grossProdProfit >= 0 ? 'pos' : 'neg') : ''}"><div class="kpi-body"><small>Ganancia s/ producto</small><b>${hasUnitCost ? money(grossProdProfit) : 'Sin costo'}</b><small class="sub">${hasUnitCost ? `Costo prod: ${money(estProdCost)} · Margen ${prodMarginPct}%` : 'Configura costo en Menú'}</small></div><div class="kpi-ic">${IC.dollar}</div></div>
       </div>
 
       <div class="rep-grid">
@@ -1473,6 +1763,189 @@
   $('#tabInventory').onclick = () => switchTab('inventory');
   $('#tabMenu').onclick = () => switchTab('menu');
   $('#tabReport').onclick = () => switchTab('report');
+
+  if ($('#orderSearch')) {
+    $('#orderSearch').oninput = e => {
+      orderSearchQuery = e.target.value || '';
+      render();
+    };
+  }
+  if ($('#densitySeg')) {
+    const syncDensityBtns = () => {
+      document.querySelectorAll('#densitySeg button').forEach(b => b.classList.toggle('active', b.dataset.d === viewDensity));
+    };
+    syncDensityBtns();
+    document.querySelectorAll('#densitySeg button').forEach(b => b.onclick = () => {
+      viewDensity = b.dataset.d;
+      localStorage.setItem('deditos_admin_density', viewDensity);
+      syncDensityBtns();
+      render();
+    });
+  }
+
+  // ---------------- Pedido Manual desde Admin (WhatsApp / Instagram) ----------------
+  let moItems = [];
+  function initManualOrderModal() {
+    const modal = $('#manualOrderModal');
+    if (!modal || !$('#newManualOrderBtn')) return;
+
+    const getBoxPrice = (mode, size, qty, isPrem, premId) => {
+      const po = menuOverrides.price_overrides || {};
+      if (isPrem) {
+        const k = `premium:${premId}:${mode}:${qty}`;
+        if (po[k] > 0) return +po[k];
+        const pf = (C.premiumFlavors || []).find(x => x.id === premId);
+        const bx = pf && pf.prices[mode] && pf.prices[mode].find(b => b.qty == qty);
+        return bx ? bx.price : 0;
+      }
+      const k = `${mode}:${size}:${qty}`;
+      if (po[k] > 0) return +po[k];
+      const bx = (C.boxes[mode][size] || []).find(b => b.qty == qty);
+      return bx ? bx.price : 0;
+    };
+
+    const renderMoBoxesAndFlavors = () => {
+      const mode = $('#moMode').value, size = $('#moSize').value;
+      const boxes = C.boxes[mode][size] || [];
+      $('#moBox').innerHTML = boxes.map(b => {
+        const pr = getBoxPrice(mode, size, b.qty, false);
+        return `<option value="${b.qty}">x${b.qty} (${money(pr)})</option>`;
+      }).join('');
+      const fls = size === 'tradicional'
+        ? [...(C.classicFlavors || []), ...(C.premiumFlavors || [])]
+        : (C.classicFlavors || []);
+      $('#moFlavors').innerHTML = fls.map(f =>
+        `<label><input type="checkbox" value="${esc(f.id)}" data-prem="${(C.premiumFlavors || []).some(p => p.id === f.id) ? '1' : '0'}" />${esc(f.name)}</label>`
+      ).join('');
+    };
+
+    const renderMoItems = () => {
+      const pTot = moItems.reduce((s, i) => s + i.unit * i.count, 0);
+      const delFee = Number($('#moZone').value) || 0;
+      $('#moTotalTxt').textContent = money(pTot + delFee);
+      $('#moItemsList').innerHTML = moItems.map((it, idx) => `
+        <div class="mo-item-row">
+          <span><b>${it.count}× ${esc(it.title)}</b>${it.detail ? ` <small style="color:var(--muted)">(${esc(it.detail)})</small>` : ''}</span>
+          <span style="display:inline-flex;align-items:center;gap:.4rem"><b class="num">${money(it.unit * it.count)}</b><button type="button" class="exp-del" data-rm-mo="${idx}">✕</button></span>
+        </div>`).join('') || '<small style="color:var(--muted)">Aún no has agregado cajas al pedido.</small>';
+      $('#moItemsList').querySelectorAll('[data-rm-mo]').forEach(b => b.onclick = () => {
+        moItems.splice(+b.dataset.rmMo, 1);
+        renderMoItems();
+      });
+    };
+
+    const openMo = () => {
+      moItems = [];
+      $('#manualOrderForm').reset();
+      $('#moBarrioList').innerHTML = (C.caliBarrios || []).map(b => `<option value="${esc(b)}"></option>`).join('');
+      const delOv = menuOverrides.delivery_overrides || {};
+      $('#moZone').innerHTML = `<option value="0" data-zn="Sin domicilio">Sin domicilio ($0)</option>` +
+        (C.deliveryZones || []).map(z => {
+          const p = delOv[String(z.maxKm)] != null ? delOv[String(z.maxKm)] : z.price;
+          return `<option value="${p}" data-zn="${esc(z.name)}">${esc(z.name)} (${z.maxKm} km · ${money(p)})</option>`;
+        }).join('');
+      $('#moPay').innerHTML = (C.business.paymentMethods || ['Nequi']).concat(['Efectivo']).map(p => `<option value="${esc(p)}">${esc(p)}</option>`).join('');
+      $('#moSlot').innerHTML = allScheduleSlots().map(s => `<option value="${esc(s)}">${esc(s)}</option>`).join('');
+      const now = new Date();
+      $('#moDate').value = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+      $('#moDateWrap').classList.add('hidden');
+      $('#moSlotWrap').classList.add('hidden');
+      renderMoBoxesAndFlavors();
+      renderMoItems();
+      modal.classList.remove('hidden');
+    };
+
+    $('#newManualOrderBtn').onclick = openMo;
+    $('#closeManualOrder').onclick = () => modal.classList.add('hidden');
+    modal.onclick = e => { if (e.target === modal) modal.classList.add('hidden'); };
+    $('#moMode').onchange = renderMoBoxesAndFlavors;
+    $('#moSize').onchange = renderMoBoxesAndFlavors;
+    $('#moZone').onchange = renderMoItems;
+    $('#moWhenType').onchange = () => {
+      const prog = $('#moWhenType').value === 'programado';
+      $('#moDateWrap').classList.toggle('hidden', !prog);
+      $('#moSlotWrap').classList.toggle('hidden', !prog);
+    };
+
+    $('#moAddBoxBtn').onclick = () => {
+      const mode = $('#moMode').value, size = $('#moSize').value;
+      const qty = +$('#moBox').value, count = Math.max(1, +$('#moCount').value || 1);
+      const checked = [...$('#moFlavors').querySelectorAll('input:checked')];
+      if (!checked.length || checked.length > 4) { toast('Elige entre 1 y 4 sabores'); return; }
+      const flIds = checked.map(c => c.value);
+      const isPrem = checked.length === 1 && checked[0].dataset.prem === '1';
+      let unit = getBoxPrice(mode, size, qty, isPrem, flIds[0]);
+      if (!unit) unit = getBoxPrice(mode, size, qty, false);
+      const comboExtra = !isPrem && C.combineFees ? (C.combineFees[flIds.length] || 0) : 0;
+      unit += comboExtra;
+      const fNames = flIds.map(id => (flavorMeta[id] && flavorMeta[id].name) || id).join(', ');
+      moItems.push({
+        type: 'box', mode, size, boxQty: qty, flavors: flIds,
+        title: `Caja x${qty} ${size === 'mini' ? 'Mini' : 'Tradicional'} · ${mode === 'congelados' ? 'Congelados' : 'Fritos'}`,
+        detail: `${fNames}${comboExtra ? ` (+${money(comboExtra)})` : ''}`,
+        unit, count, total: unit * count
+      });
+      checked.forEach(c => { c.checked = false; });
+      renderMoItems();
+    };
+
+    $('#moAddAddonBtn').onclick = () => {
+      const addons = C.addons || [];
+      if (!addons.length) return;
+      const pick = addons.length === 1 ? 0 : (prompt(`Elige adicional:\n${addons.map((a, i) => `${i + 1}. ${a.name} (${money(a.price)})`).join('\n')}`, '1') - 1);
+      const a = addons[pick];
+      if (!a) return;
+      const ex = moItems.find(x => x.type === 'addon' && x.id === a.id);
+      if (ex) { ex.count++; ex.total = ex.unit * ex.count; }
+      else moItems.push({ type: 'addon', id: a.id, title: a.name, unit: a.price, count: 1, total: a.price, flavors: [] });
+      renderMoItems();
+    };
+
+    $('#manualOrderForm').onsubmit = async e => {
+      e.preventDefault();
+      if (!moItems.length) { toast('Agrega al menos una caja antes de guardar'); return; }
+      const btn = $('#moSubmitBtn');
+      btn.disabled = true;
+      const pTot = moItems.reduce((s, i) => s + i.unit * i.count, 0);
+      const delFee = Number($('#moZone').value) || 0;
+      const zoneOpt = $('#moZone').selectedOptions[0];
+      const zoneName = delFee > 0 && zoneOpt ? zoneOpt.dataset.zn : null;
+      const wt = $('#moWhenType').value;
+      const sDate = $('#moDate').value;
+      const whenTxt = wt === 'programado'
+        ? `${sDate} · ${$('#moSlot').value}`
+        : 'Entrega inmediata (Manual Admin)';
+      const payload = {
+        status: 'aceptado',
+        customer_name: $('#moName').value.trim(),
+        customer_phone: $('#moPhone').value.trim(),
+        address: $('#moAddr').value.trim(),
+        barrio: $('#moBarrio').value.trim() || null,
+        address_ref: $('#moRef').value.trim() || null,
+        zone_name: zoneName,
+        delivery_fee: delFee,
+        products_total: pTot,
+        total: pTot + delFee,
+        when_type: wt,
+        when_text: whenTxt,
+        scheduled_date: sDate,
+        payment_method: $('#moPay').value,
+        notes: $('#moNotes').value.trim() || null,
+        items: moItems,
+        paid: $('#moPaid').checked
+      };
+      const { data, error } = await sb.rpc('create_admin_order', { p: payload });
+      btn.disabled = false;
+      if (error) {
+        alert('Error al guardar pedido manual (ejecuta supabase-setup.sql si falta create_admin_order): ' + error.message);
+        return;
+      }
+      modal.classList.add('hidden');
+      toast(`Pedido manual #${(data && data.order_code) || ''} registrado`);
+      await Promise.all([loadOrders(false), loadTracking(false), loadInventory()]);
+    };
+  }
+  initManualOrderModal();
 
   if ('serial' in navigator) {
     $('#printerBtn').classList.remove('hidden');
