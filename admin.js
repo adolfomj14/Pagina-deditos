@@ -1569,26 +1569,66 @@
     } catch (e) { return false; }
   }
 
+  function showInstallBtns() {
+    if (isStandalone) return;
+    if ($('#installBtn')) $('#installBtn').classList.remove('hidden');
+    if ($('#topInstallBtn')) $('#topInstallBtn').classList.remove('hidden');
+  }
+  function hideInstallBtns() {
+    if ($('#installBtn')) $('#installBtn').classList.add('hidden');
+    if ($('#topInstallBtn')) $('#topInstallBtn').classList.add('hidden');
+  }
+
   window.addEventListener('beforeinstallprompt', e => {
     e.preventDefault();
     deferredPrompt = e;
-    if (!isStandalone) $('#installBtn').classList.remove('hidden');
+    showInstallBtns();
   });
 
-  if (isIOS && !isStandalone) {
-    $('#installBtn').classList.remove('hidden');
-  }
+  window.addEventListener('appinstalled', () => {
+    deferredPrompt = null;
+    hideInstallBtns();
+    toast('✅ ¡Deditos Admin instalada como App!');
+  });
 
-  $('#installBtn').onclick = async () => {
+  if (!isStandalone) showInstallBtns();
+
+  async function triggerInstallApp() {
     if (deferredPrompt) {
       deferredPrompt.prompt();
       const { outcome } = await deferredPrompt.userChoice;
-      if (outcome === 'accepted') $('#installBtn').classList.add('hidden');
+      if (outcome === 'accepted') hideInstallBtns();
       deferredPrompt = null;
-    } else if (isIOS) {
-      alert('En iPhone/iPad: toca el botón Compartir (cuadrado con flecha) en Safari y elige "Agregar a pantalla de inicio".');
+      return;
     }
-  };
+    const body = $('#installHelpBody');
+    if (!body || !$('#installHelpModal')) return;
+    if (isIOS) {
+      body.innerHTML = `<ol style="padding-left:1.2rem;margin:.3rem 0 0">
+        <li>Abre esta página en <b>Safari</b>.</li>
+        <li>Toca el botón <b>Compartir</b> (cuadrado con flecha hacia arriba ⬆️).</li>
+        <li>Elige <b>"Agregar a pantalla de inicio"</b> y toca <b>Agregar</b>.</li>
+      </ol>`;
+    } else {
+      const httpsWarn = location.protocol !== 'https:' && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1'
+        ? `<p style="background:#fef3c7;border-radius:10px;padding:.5rem .65rem;color:#92400e;margin:.5rem 0 0">⚠️ La instalación directa requiere abrir la web publicada con <b>HTTPS</b> (por ejemplo en tu dominio de Vercel).</p>`
+        : '';
+      body.innerHTML = `<ol style="padding-left:1.2rem;margin:.3rem 0 0">
+        <li>Toca el menú del navegador (<b>⋮</b> arriba a la derecha en Android Chrome, o el ícono de instalar en la barra de dirección en PC).</li>
+        <li>Elige <b>"Instalar aplicación"</b> o <b>"Agregar a pantalla de inicio"</b>.</li>
+        <li>Se creará el ícono de <b>Deditos Admin</b> separado de tus pestañas normales.</li>
+      </ol>${httpsWarn}`;
+    }
+    $('#installHelpModal').classList.remove('hidden');
+  }
+
+  if ($('#installBtn')) $('#installBtn').onclick = triggerInstallApp;
+  if ($('#topInstallBtn')) $('#topInstallBtn').onclick = triggerInstallApp;
+  if ($('#closeInstallHelp')) {
+    const closeHelp = () => $('#installHelpModal').classList.add('hidden');
+    $('#closeInstallHelp').onclick = closeHelp;
+    $('#installHelpModal').onclick = e => { if (e.target === $('#installHelpModal')) closeHelp(); };
+  }
 
   function updateNotifyBtn() {
     if (!('Notification' in window)) { $('#notifyBtn').classList.add('hidden'); return; }

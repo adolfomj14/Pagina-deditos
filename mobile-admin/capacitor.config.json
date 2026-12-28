@@ -1,0 +1,17 @@
+{
+  "appId": "com.deditoscali.admin",
+  "appName": "Deditos Admin",
+  "webDir": "www",
+  "bundledWebRuntime": false,
+  "server": {
+    "url": "https://tu-proyecto.vercel.app/admin.html",
+    "cleartext": false,
+    "allowNavigation": [
+      "*.vercel.app",
+      "*.supabase.co"
+    ]
+  },
+  "android": {
+    "allowMixedContent": false
+  }
+}

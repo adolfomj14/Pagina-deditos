@@ -1,0 +1,85 @@
+name: Build Deditos Admin APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      admin_url:
+        description: 'URL de Admin en Vercel (ej: https://tu-app.vercel.app/admin.html). Vacío usa variable ADMIN_URL o capacitor.config.json'
+        required: false
+        type: string
+  push:
+    branches: [main, master]
+    paths:
+      - 'mobile-admin/**'
+      - 'assets/icon-192.png'
+      - 'assets/icon-512.png'
+      - '.github/workflows/build-admin-apk.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Configurar URL de Admin (Vercel)
+        id: cfg
+        working-directory: mobile-admin
+        env:
+          ADMIN_URL: ${{ github.event.inputs.admin_url || vars.ADMIN_URL }}
+          REQUIRE_ADMIN_URL: ${{ github.event_name == 'workflow_dispatch' && '1' || '0' }}
+        run: node scripts/configure.mjs
+
+      - name: Configurar Java 17
+        if: steps.cfg.outputs.skip != 'true'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Instalar dependencias Capacitor y generar proyecto Android
+        if: steps.cfg.outputs.skip != 'true'
+        working-directory: mobile-admin
+        run: |
+          npm install
+          npx cap add android
+          node scripts/patch-android.mjs
+          npx cap sync android
+
+      - name: Compilar APK Android
+        if: steps.cfg.outputs.skip != 'true'
+        working-directory: mobile-admin/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Preparar archivo DeditosAdmin.apk
+        if: steps.cfg.outputs.skip != 'true'
+        run: cp mobile-admin/android/app/build/outputs/apk/debug/app-debug.apk DeditosAdmin.apk
+
+      - name: Subir artifact APK
+        if: steps.cfg.outputs.skip != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: DeditosAdmin-apk
+          path: DeditosAdmin.apk
+
+      - name: Publicar en GitHub Releases
+        if: steps.cfg.outputs.skip != 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: admin-latest
+          name: Deditos Admin App (Android)
+          make_latest: true
+          files: DeditosAdmin.apk
+          body: |
+            Instalador Android de **Deditos Admin** (conectado a tu despliegue en Vercel).
+            Descarga `DeditosAdmin.apk` en tu celular Android e instálalo (permite instalar aplicaciones desconocidas si Android lo solicita).

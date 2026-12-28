@@ -8,8 +8,8 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="Deditos Domi" />
   <link rel="manifest" href="driver-manifest.webmanifest" />
-  <link rel="apple-touch-icon" href="assets/logo.jpg" />
-  <link rel="icon" href="assets/logo.jpg" />
+  <link rel="apple-touch-icon" href="assets/icon-192.png" />
+  <link rel="icon" href="assets/icon-192.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet" />
@@ -73,6 +73,7 @@
   <script>
     (() => {
       const C = window.DEDITOS_CONFIG;
+      if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
       const $ = s => document.querySelector(s);
       const money = n => '$' + Math.round(n || 0).toLocaleString('es-CO');
       const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));

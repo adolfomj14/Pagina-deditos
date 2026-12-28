@@ -8,8 +8,8 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="Deditos Admin" />
   <link rel="manifest" href="admin-manifest.webmanifest" />
-  <link rel="apple-touch-icon" href="assets/logo.jpg" />
-  <link rel="icon" href="assets/logo.jpg" />
+  <link rel="apple-touch-icon" href="assets/icon-192.png" />
+  <link rel="icon" href="assets/icon-192.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet" />
@@ -204,18 +204,21 @@
       <img src="assets/logo.jpg" alt="Deditos Cali" />
       <span>Deditos <b>Admin</b></span>
     </a>
-    <div class="top-actions hidden" id="topActions">
-      <div class="menu-wrap">
-        <button class="gear-btn" id="gearBtn" aria-label="Opciones" title="Opciones">⚙️</button>
-        <div class="gear-drop hidden" id="settingsMenu">
-          <button class="dock-btn primary hidden" id="installBtn">📲 Instalar App</button>
-          <button class="dock-btn hidden" id="printerBtn">🔌 Impresora 58mm</button>
-          <button class="dock-btn" id="notifyBtn">🔔 Avisos</button>
-          <button class="dock-btn" id="soundBtn">🔊 Sonido: ON</button>
-          <button class="dock-btn" id="autoWaBtn">📲 Auto-WhatsApp: ON</button>
+    <div style="display:flex;align-items:center;gap:.45rem">
+      <button class="btn btn-primary hidden" id="topInstallBtn" style="padding:.36rem .75rem;font-size:.76rem;white-space:nowrap">📲 Instalar App</button>
+      <div class="top-actions hidden" id="topActions">
+        <div class="menu-wrap">
+          <button class="gear-btn" id="gearBtn" aria-label="Opciones" title="Opciones">⚙️</button>
+          <div class="gear-drop hidden" id="settingsMenu">
+            <button class="dock-btn primary hidden" id="installBtn">📲 Instalar App</button>
+            <button class="dock-btn hidden" id="printerBtn">🔌 Impresora 58mm</button>
+            <button class="dock-btn" id="notifyBtn">🔔 Avisos</button>
+            <button class="dock-btn" id="soundBtn">🔊 Sonido: ON</button>
+            <button class="dock-btn" id="autoWaBtn">📲 Auto-WhatsApp: ON</button>
+          </div>
         </div>
+        <button class="btn btn-ghost" id="logoutBtn" style="padding:.32rem .7rem;font-size:.76rem">Salir</button>
       </div>
-      <button class="btn btn-ghost" id="logoutBtn" style="padding:.32rem .7rem;font-size:.76rem">Salir</button>
     </div>
   </header>
 
@@ -290,6 +293,14 @@
         <a id="trackExtLink" href="#" target="_blank" rel="noopener noreferrer" style="font-size:.78rem;font-weight:700;color:var(--orange-d);text-decoration:none">Abrir aparte ↗</a>
       </div>
       <iframe id="trackFrame" title="Rastreo en vivo" style="width:100%;height:70vh;border:1px solid #eadbcb;border-radius:12px;background:#fff6ec"></iframe>
+    </div>
+  </div>
+
+  <div class="omodal-bg hidden" id="installHelpModal">
+    <div class="omodal" style="max-width:420px;background:#fff;border-radius:18px;padding:1.25rem;box-shadow:0 20px 50px rgba(0,0,0,.35)">
+      <button class="omodal-x" id="closeInstallHelp">✕</button>
+      <h3 style="color:var(--brown-d);margin-bottom:.4rem">📲 Descargar Deditos Admin</h3>
+      <div id="installHelpBody" style="font-size:.86rem;color:var(--text);line-height:1.5"></div>
     </div>
   </div>
 

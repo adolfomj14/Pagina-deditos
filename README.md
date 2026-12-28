@@ -52,7 +52,7 @@ Panel PWA instalable como app en celular o PC (`admin-manifest.webmanifest` + `s
    - **⚙️ Menú:** activar o pausar sabores, activar/pausar métodos de pago y editar cuentas/números, precios de cajas y **costo unitario estimado por dedito** (Tradicional / Mini) en vivo sin tocar código.
    - **📊 Reporte y Contabilidad:** resumen financiero por periodo (*Hoy, 7 días, Este mes, Mes pasado, Todo* con carga histórica desde Supabase para no limitarse a los últimos 500 pedidos) con ingresos de producto vs domicilios, registro de gastos/compras (`expenses`), utilidad neta, margen %, **ganancia estimada sobre producto** según costo unitario configurado, 4 gráficos interactivos (**Ingresos vs Gastos diarios**, **Cuentas/Pagos**, **Top sabores** y **Fritos vs Congelados**), cuadre neto por cuenta y descarga de **Ventas CSV** y **Gastos CSV** (Excel).
 2. **Menú de opciones (⚙️ arriba a la derecha):**
-   - **📲 Instalar App** (PWA).
+   - **📲 Instalar App** (PWA descargable directo desde la barra superior o menú `⚙️`, con íconos PNG 192/512, caché en `sw.js` e instrucciones automáticas para Android, Chrome/Edge PC y Safari iOS).
    - **🔌 Impresora 58mm** (impresión directa ESC/POS por USB/Serial en Chrome/Edge, con respaldo automático a ventana de impresión 58 mm sin enlace de Google Maps y en orden `1. Entrega → 2. Producto → 3. Total`).
    - **🔔 Avisos** (notificaciones del sistema + Web Push en segundo plano).
    - **🔊 Sonido** (alerta sonora al entrar pedidos, más sincronización automática al volver a la app y respaldo cada 12 s).
@@ -75,13 +75,15 @@ deditos-cali-web/
 ├── track.html                           # Mapa público en tiempo real para el cliente
 ├── admin-manifest.webmanifest           # Manifiesto PWA del Admin (aislado a /admin.html)
 ├── driver-manifest.webmanifest          # Manifiesto PWA independiente del Domiciliario (/driver.html)
-├── sw.js                                # Service Worker (notificaciones y Web Push)
+├── sw.js                                # Service Worker (PWA instalable, caché shell y Web Push)
 ├── supabase-setup.sql                   # Tablas, triggers, funciones RPC, RLS y Realtime
 ├── supabase/functions/notify-order/
 │   └── index.ts                         # Edge Function para Web Push en segundo plano
 ├── .github/workflows/
+│   ├── build-admin-apk.yml              # Compila DeditosAdmin.apk automáticamente y lo publica en Releases
 │   └── keep-supabase-alive.yml          # Cron cada 4 días para evitar pausa del plan gratis de Supabase
-├── assets/                              # Fotos reales y logo
+├── mobile-admin/                        # Proyecto Capacitor para empaquetar Admin como APK Android
+├── assets/                              # Fotos reales, logos e íconos PNG 192/512
 └── README.md                            # Esta documentación
 ```
 
@@ -118,6 +120,10 @@ Revisa los comentarios `[PENDIENTE]` en [`config.js`](config.js):
 4. **Publicar en Vercel:**
    - Importa el repositorio desde [vercel.com](https://vercel.com) (Framework: `Other`, sin comando de build).
    - Tienda: `https://tu-proyecto.vercel.app` · Admin: `https://tu-proyecto.vercel.app/admin.html`.
+5. **Descargar Admin como App Android (`.apk`) desde GitHub Releases:**
+   - En tu repositorio de GitHub ve a **Settings → Secrets and variables → Actions → Variables** y crea una variable `ADMIN_URL` con tu enlace real (ej. `https://tu-proyecto.vercel.app/admin.html`), **o** cámbialo en [`mobile-admin/capacitor.config.json`](mobile-admin/capacitor.config.json).
+   - Ve a la pestaña **Actions → Build Deditos Admin APK → Run workflow** (la primera vez).
+   - Al terminar, entra en **Releases → `Deditos Admin App (Android)`** y descarga **`DeditosAdmin.apk`** directo en tu celular Android. Como apunta a Vercel, los cambios que hagas en la web se reflejan al instante sin reinstalar el APK.
 
 ---
 

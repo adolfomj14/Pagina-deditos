@@ -1,0 +1,4 @@
+mobile-admin/node_modules/
+mobile-admin/android/
+*.apk
+.DS_Store
